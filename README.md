@@ -25,6 +25,7 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 
 - Login memakai nama lengkap atau nomor HP dan password yang diberikan pembimbing. Nama tidak peduli spasi dan huruf besar.
 - Mengajukan absensi dengan keterangan dan bukti foto.
+- Absensi "Hadir" memakai kamera langsung bila aplikasi dibuka lewat HTTPS atau `localhost`. Pada koneksi HTTP biasa (misalnya `http://192.168.x.x` di jaringan lokal), browser memblokir kamera langsung, sehingga foto diambil lewat tombol **Buka Kamera / Pilih Foto** dan otomatis dikecilkan sebelum dikirim.
 - Melihat riwayat absensi dan status persetujuannya.
 - Mengubah nama, foto profil, dan password sendiri. Password kelompok bisa diganti setelah akun pertama dipakai.
 - Melihat profil pembimbing beserta nomor HP untuk dihubungi.

@@ -82,3 +82,21 @@ Catatan:
 - Tampilan kartu HP belum dicek visual di perangkat nyata.
 - Di tampilan kartu HP, header tabel (urut kolom) disembunyikan sehingga sorting hanya tersedia di desktop.
 - Enam halaman sempat memuat Tailwind dua kali; duplikatnya sudah dibuang.
+
+## Update 29 Nov 2026 (kamera)
+
+Masalah: di HP, absensi "Hadir" menampilkan "Browser anda tidak mendukung kamera" walau memakai Chrome. Penyebabnya bukan browser, tetapi `getUserMedia` hanya tersedia di secure context (HTTPS atau `localhost`). Akses lewat `http://192.168.x.x` membuat `navigator.mediaDevices` tidak ada.
+
+Selesai:
+- `siswa/dashboard/index.php`: `startCamera()` kini mengecek `window.isSecureContext`.
+- Bila kamera langsung tidak tersedia atau gagal (izin ditolak, kamera dipakai aplikasi lain, perangkat tidak punya kamera), muncul fallback **Buka Kamera / Pilih Foto** (`<input type="file" accept="image/*" capture="environment">`).
+- Foto fallback dibaca lewat `FileReader`, dikecilkan ke maksimal 1280 px, dikompres JPEG kualitas 0.8, lalu diisi ke `camera_image_data` (format yang sama dengan hasil kamera langsung).
+- Kamera langsung tetap dipakai normal di HTTPS/localhost; fallback disembunyikan saat kamera berhasil aktif.
+- README menjelaskan perilaku ini.
+
+Sudah diuji:
+- `php -l` bersih dan sintaks JS lolos `node --check`.
+- Dashboard siswa (login siswa uji) merender fallback tanpa warning PHP.
+- Kirim absensi Hadir dengan `camera_image_data` base64 berhasil (data masuk dan file bukti tersimpan). Data siswa uji sudah dihapus lagi.
+
+Belum diuji: pengambilan foto nyata dari kamera HP. Untuk produksi, tetap disarankan HTTPS; fallback hanya jalan pintas untuk HTTP di jaringan lokal.

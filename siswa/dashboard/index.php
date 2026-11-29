@@ -672,6 +672,16 @@ foreach ($attendance_stats as $stat) {
                                         </button>
                                     </div>
 
+                                    <!-- Fallback kamera untuk koneksi HTTP / browser tanpa akses langsung -->
+                                    <div id="camera-fallback" class="hidden">
+                                        <label for="camera-file" class="w-full px-3 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm text-white flex items-center justify-center cursor-pointer">
+                                            <i class="fas fa-camera mr-2"></i> Buka Kamera / Pilih Foto
+                                        </label>
+                                        <input type="file" id="camera-file" accept="image/*" capture="environment" class="hidden">
+                                        <p class="text-xs text-gray-500 mt-2">Kamera langsung tidak bisa dipakai. Foto diambil lewat aplikasi kamera HP, lalu dikecilkan otomatis sebelum dikirim.</p>
+                                        <img id="camera-file-preview" class="hidden mt-3 w-full max-h-56 object-contain rounded-lg border border-gray-200" alt="Pratinjau foto">
+                                    </div>
+
                                     <!-- Hidden input to store the image data -->
                                     <input type="hidden" name="camera_image_data" id="camera-image-data">
                                 </div>
@@ -781,6 +791,16 @@ foreach ($attendance_stats as $stat) {
                                         <button type="button" id="retake-btn" class="hidden px-2 lg:px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs lg:text-sm text-gray-900 flex items-center">
                                             <i class="fas fa-redo mr-1 lg:mr-2"></i> Ulangi Foto
                                         </button>
+                                    </div>
+
+                                    <!-- Fallback kamera untuk koneksi HTTP / browser tanpa akses langsung -->
+                                    <div id="camera-fallback" class="hidden">
+                                        <label for="camera-file" class="w-full px-3 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm text-white flex items-center justify-center cursor-pointer">
+                                            <i class="fas fa-camera mr-2"></i> Buka Kamera / Pilih Foto
+                                        </label>
+                                        <input type="file" id="camera-file" accept="image/*" capture="environment" class="hidden">
+                                        <p class="text-xs text-gray-500 mt-2">Kamera langsung tidak bisa dipakai. Foto diambil lewat aplikasi kamera HP, lalu dikecilkan otomatis sebelum dikirim.</p>
+                                        <img id="camera-file-preview" class="hidden mt-3 w-full max-h-56 object-contain rounded-lg border border-gray-200" alt="Pratinjau foto">
                                     </div>
 
                                     <!-- Hidden input to store the image data -->
@@ -1331,6 +1351,9 @@ foreach ($attendance_stats as $stat) {
         const switchCameraBtn = document.getElementById('switch-camera-btn');
         const cameraImageData = document.getElementById('camera-image-data');
         const cameraContainer = document.getElementById('camera-container');
+        const cameraFallback = document.getElementById('camera-fallback');
+        const cameraFile = document.getElementById('camera-file');
+        const cameraFilePreview = document.getElementById('camera-file-preview');
 
         // Modified status change handler to start camera for "Hadir"
         document.querySelectorAll('input[name="status"]').forEach(input => {
@@ -1362,9 +1385,22 @@ foreach ($attendance_stats as $stat) {
             }
         });
 
+        // Tampilkan input file saat kamera langsung tidak tersedia (HTTP / izin ditolak)
+        function showCameraFallback() {
+            if (!cameraFallback) return;
+            if (cameraPreview) cameraPreview.classList.add('hidden');
+            if (cameraOverlay) cameraOverlay.classList.add('hidden');
+            const loading = document.getElementById('camera-loading');
+            if (loading) loading.classList.add('hidden');
+            if (captureBtn) captureBtn.classList.add('hidden');
+            if (retakeBtn) retakeBtn.classList.add('hidden');
+            if (switchCameraBtn) switchCameraBtn.classList.add('hidden');
+            cameraFallback.classList.remove('hidden');
+        }
+
         // Start camera function
         function startCamera() {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            if (window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
                 // Stop any existing stream
                 if (stream) {
                     stopCamera();
@@ -1375,9 +1411,12 @@ foreach ($attendance_stats as $stat) {
                 if (loadingIndicator) loadingIndicator.classList.remove('hidden');
 
                 // Reset camera UI
+                cameraPreview.classList.remove('hidden');
                 cameraOverlay.classList.add('hidden');
                 captureBtn.classList.remove('hidden');
                 retakeBtn.classList.add('hidden');
+                if (switchCameraBtn) switchCameraBtn.classList.remove('hidden');
+                if (cameraFallback) cameraFallback.classList.add('hidden');
 
                 navigator.mediaDevices.getUserMedia({
                         video: {
@@ -1397,29 +1436,33 @@ foreach ($attendance_stats as $stat) {
                         cameraPreview.play().then(() => {
                             // Hide loading indicator when camera starts
                             if (loadingIndicator) loadingIndicator.classList.add('hidden');
+                            // Kamera langsung jalan: sembunyikan fallback
+                            if (cameraFallback) cameraFallback.classList.add('hidden');
                         });
                     })
                     .catch(function(error) {
                         console.error('Camera error:', error);
                         if (loadingIndicator) loadingIndicator.classList.add('hidden');
 
-                        // Show user-friendly error message
-                        let errorMessage = 'Tidak dapat mengakses kamera. ';
+                        // Kamera langsung gagal: pakai input file (aplikasi kamera HP)
+                        showCameraFallback();
 
+                        let errorMessage = 'Kamera langsung tidak bisa dipakai. ';
                         if (error.name === 'NotAllowedError') {
-                            errorMessage += 'Harap berikan izin kamera di browser Anda.';
+                            errorMessage += 'Izin kamera ditolak, jadi foto diambil lewat tombol "Buka Kamera / Pilih Foto".';
                         } else if (error.name === 'NotFoundError') {
-                            errorMessage += 'Kamera tidak ditemukan di perangkat Anda.';
+                            errorMessage += 'Kamera tidak ditemukan, jadi foto diambil lewat tombol "Buka Kamera / Pilih Foto".';
                         } else if (error.name === 'NotReadableError') {
-                            errorMessage += 'Kamera sedang digunakan aplikasi lain.';
+                            errorMessage += 'Kamera sedang dipakai aplikasi lain, jadi foto diambil lewat tombol "Buka Kamera / Pilih Foto".';
                         } else {
-                            errorMessage += 'Terjadi kesalahan teknis.';
+                            errorMessage += 'Gunakan tombol "Buka Kamera / Pilih Foto" di bawah.';
                         }
 
                         alert(errorMessage);
                     });
             } else {
-                alert('Browser anda tidak mendukung kamera. Gunakan browser terbaru seperti Chrome atau Firefox.');
+                // HTTP (bukan localhost/HTTPS) tidak mengizinkan kamera langsung
+                showCameraFallback();
             }
         }
 
@@ -1469,6 +1512,56 @@ foreach ($attendance_stats as $stat) {
             facingMode = facingMode === "user" ? "environment" : "user";
             startCamera();
         });
+
+        // Fallback: foto dari input file (kamera HP), dikecilkan dulu sebelum dikirim
+        if (cameraFile) {
+            cameraFile.addEventListener('change', function() {
+                const file = cameraFile.files && cameraFile.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const maxSize = 1280;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > maxSize || height > maxSize) {
+                            if (width >= height) {
+                                height = Math.round(height * maxSize / width);
+                                width = maxSize;
+                            } else {
+                                width = Math.round(width * maxSize / height);
+                                height = maxSize;
+                            }
+                        }
+
+                        cameraCanvas.width = width;
+                        cameraCanvas.height = height;
+                        cameraCanvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+                        const dataUrl = cameraCanvas.toDataURL('image/jpeg', 0.8);
+                        cameraImageData.value = dataUrl;
+
+                        if (cameraFilePreview) {
+                            cameraFilePreview.src = dataUrl;
+                            cameraFilePreview.classList.remove('hidden');
+                        }
+                    };
+                    img.onerror = function() {
+                        alert('Foto tidak bisa dibaca. Coba pilih file lain.');
+                        cameraFile.value = '';
+                    };
+                    img.src = e.target.result;
+                };
+                reader.onerror = function() {
+                    alert('Gagal membaca file foto.');
+                    cameraFile.value = '';
+                };
+                reader.readAsDataURL(file);
+            });
+        }
 
         // Form submission validation
         document.querySelector('form').addEventListener('submit', function(e) {
