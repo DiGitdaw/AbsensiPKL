@@ -12,7 +12,7 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 - Dashboard dengan ringkasan kehadiran, grafik, dan kartu **Jadwal PKL** untuk angkatan aktif.
 - Kartu per sekolah menampilkan jumlah hadir/total peserta, jumlah laki-laki/perempuan, dan jumlah pengajuan yang menunggu persetujuan. Maksimal tiga kartu ditampilkan, sisanya lewat tombol "Lihat semua sekolah". Kartu yang punya pengajuan Pending menyediakan tombol "Tinjau & setujui".
 - Manajemen data peserta: tambah satuan atau **tambah massal per sekolah** dengan satu password kelompok. Nama sekolah, kelas, jurusan, dan tanggal PKL diingat dari input terakhir.
-- **Angkatan PKL** di Data Siswa: peserta dikelompokkan dari tanggal PKL, dengan navigasi angkatan, chip pilih angkatan, dan ringkasan jumlah peserta, sekolah, laki-laki/perempuan, serta persentase kehadiran. Data angkatan lama tetap tersimpan.
+- **Angkatan PKL** di Data Siswa: peserta dikelompokkan dari tanggal PKL, dengan navigasi angkatan, chip pilih angkatan, dan ringkasan jumlah peserta, sekolah, laki-laki/perempuan, serta persentase kehadiran. Halaman default menampilkan angkatan terbaru; pilih "Semua angkatan" untuk melihat seluruh peserta. Data angkatan lama tetap tersimpan.
 - Pilihan jurusan berupa kartu kode (misalnya `RPL`, `TKP`) dengan nama lengkap di bawahnya, plus opsi "Lainnya" untuk input manual.
 - Tanggal mulai dan selesai PKL bisa diubah untuk kebutuhan reschedule. Perubahan hanya berlaku untuk angkatan aktif; angkatan sebelumnya tidak ikut berubah.
 - Filter sekolah, jenis peserta, kelas, dan jurusan pada halaman Absensi, Data Siswa, dan Laporan.
