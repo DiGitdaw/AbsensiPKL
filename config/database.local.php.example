@@ -1,0 +1,14 @@
+<?php
+// Salin file ini menjadi database.local.php, lalu isi dengan data dari panel hosting.
+// database.local.php tidak ikut ke Git, jadi aman untuk password.
+//
+// Contoh untuk InfinityFree:
+// - Host     : sqlXXX.infinityfree.com (lihat di Client Area / Control Panel)
+// - Database : if0_XXXXXXXX_absensi
+// - User     : if0_XXXXXXXX
+// - Password : password database yang kamu buat di panel
+
+$db_host = 'sqlXXX.infinityfree.com';
+$db_name = 'if0_XXXXXXXX_absensi';
+$db_user = 'if0_XXXXXXXX';
+$db_pass = 'GANTI_DENGAN_PASSWORD_DATABASE';

@@ -100,3 +100,13 @@ Sudah diuji:
 - Kirim absensi Hadir dengan `camera_image_data` base64 berhasil (data masuk dan file bukti tersimpan). Data siswa uji sudah dihapus lagi.
 
 Belum diuji: pengambilan foto nyata dari kamera HP. Untuk produksi, tetap disarankan HTTPS; fallback hanya jalan pintas untuk HTTP di jaringan lokal.
+
+## Persiapan deploy 29 Nov 2026
+
+- `config/database.local.php.example`: template kredensial hosting. Salin menjadi `config/database.local.php`; file hasil salinan sudah di `.gitignore` sehingga password hosting tidak masuk repo.
+- `config/database.php` memuat override lokal itu kalau ada. Tanpa file tersebut, aplikasi tetap memakai `localhost` / `absensi_siswa` seperti biasa.
+- `uploads/.htaccess`: mematikan directory listing dan eksekusi PHP di folder unggahan.
+- `database/.htaccess`: memblokir unduhan file SQL lewat browser.
+- `docs/DEPLOY-INFINITYFREE.md`: panduan lengkap dari daftar akun, upload, database, config, HTTPS, tes fitur, sampai troubleshooting.
+
+Sudah diuji: override `database.local.php` terbaca dan query tetap jalan; tanpa file itu koneksi lokal tetap normal. Deploy ke InfinityFree sendiri belum dijalankan dari sini.

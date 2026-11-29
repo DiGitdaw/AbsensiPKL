@@ -1,11 +1,18 @@
 <?php
 session_start();
 
-// Database configuration
+// Database configuration (default untuk Laragon / lokal)
 $db_host = 'localhost';
 $db_name = 'absensi_siswa';
 $db_user = 'root';
 $db_pass = '';
+
+// Kredensial hosting: salin database.local.php.example menjadi database.local.php.
+// File itu tidak ikut ke Git, jadi password hosting tidak pernah masuk repo.
+$local_config = __DIR__ . '/database.local.php';
+if (file_exists($local_config)) {
+    require $local_config;
+}
 
 try {
     // Create PDO connection

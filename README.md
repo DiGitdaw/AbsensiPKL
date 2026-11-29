@@ -62,7 +62,7 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
    mysql -u root absensi_siswa < database/database.sql
    ```
 
-4. Sesuaikan koneksi database di `config/database.php` (`$db_host`, `$db_name`, `$db_user`, `$db_pass`).
+4. Sesuaikan koneksi database. Untuk lokal, edit `config/database.php` (`$db_host`, `$db_name`, `$db_user`, `$db_pass`). Untuk hosting, salin `config/database.local.php.example` menjadi `config/database.local.php` lalu isi kredensial hosting; file itu tidak ikut ke Git.
 
 5. Pastikan folder `uploads/` bisa ditulis oleh web server. Subfolder dibuat otomatis saat ada unggahan.
 
@@ -76,6 +76,8 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
    ```
    http://localhost/AbsensiPKL
    ```
+
+Panduan deploy gratis ke InfinityFree (dari daftar akun sampai tes kamera dan export) ada di [`docs/DEPLOY-INFINITYFREE.md`](docs/DEPLOY-INFINITYFREE.md).
 
 ## Akun awal
 

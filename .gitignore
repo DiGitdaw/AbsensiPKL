@@ -3,6 +3,9 @@
 /uploads/profile/
 /uploads/siswa/
 
+# Kredensial database hosting (salin dari database.local.php.example)
+/config/database.local.php
+
 # Berkas sementara
 *.log
 Thumbs.db

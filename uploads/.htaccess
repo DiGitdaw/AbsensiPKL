@@ -1,0 +1,7 @@
+# Folder ini hanya untuk gambar unggahan.
+# Jangan tampilkan daftar file dan jangan pernah jalankan skrip dari sini.
+Options -Indexes
+
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phps|pht|phar)$">
+    Require all denied
+</FilesMatch>
