@@ -802,7 +802,6 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
         </div>
     </div>
 
-    <script src="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/js/diome.js"></script>
     <script>
         // Delete confirmation
         function confirmDelete(id) {

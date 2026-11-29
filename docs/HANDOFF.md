@@ -110,3 +110,12 @@ Belum diuji: pengambilan foto nyata dari kamera HP. Untuk produksi, tetap disara
 - `docs/DEPLOY-INFINITYFREE.md`: panduan lengkap dari daftar akun, upload, database, config, HTTPS, tes fitur, sampai troubleshooting.
 
 Sudah diuji: override `database.local.php` terbaca dan query tetap jalan; tanpa file itu koneksi lokal tetap normal. Deploy ke InfinityFree sendiri belum dijalankan dari sini.
+
+## Hapus credit footer 29 Nov 2026
+
+- Footer `© 2026 | Made with ❤️ by Muhammad Faiz Hidayat` disuntikkan oleh `assets/js/diome.js` (skrip obfuscated dengan `MutationObserver` + `setInterval`, jadi menghapus elemennya saja tidak cukup).
+- Skrip itu hanya mendefinisikan helper obfuscator dan `protected_copyright_loaded`; tidak ada fungsi aplikasi lain di dalamnya.
+- `<script src=".../assets/js/diome.js">` dihapus dari 12 halaman admin/siswa, lalu file `assets/js/diome.js` dihapus.
+- LICENSE tidak diubah: atribusi `Muhammad Faiz Hidayat` dan `Digitdaw` tetap ada.
+
+Sudah diuji di browser lokal: login admin, dashboard (grafik tetap jalan), Data Siswa, dan Laporan tanpa error JS baru dan tanpa teks credit. Semua PHP lolos `php -l`.

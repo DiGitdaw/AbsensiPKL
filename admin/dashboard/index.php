@@ -764,7 +764,6 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
             </div>
     </main>
 
-    <script src="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/js/diome.js"></script>
     <script>
         // Chart initialization for weekly data
         const ctx = document.getElementById('attendanceChart').getContext('2d');

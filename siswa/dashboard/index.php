@@ -1119,7 +1119,6 @@ foreach ($attendance_stats as $stat) {
         </div>
     </div>
 
-    <script src="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/js/diome.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Update current time every second
