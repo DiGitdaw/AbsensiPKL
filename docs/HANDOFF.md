@@ -61,3 +61,24 @@ Sudah diterapkan ke `absensi_siswa`:
 
 ## Cara lanjut
 Baca file ini dulu di sesi baru, lalu sebutkan mau dikerjakan apa.
+
+## Update 28 Nov 2026
+
+Selesai:
+- Approve dari kartu sekolah (tombol "Tinjau & setujui" membuka daftar Pending sekolah itu), tombol setujui/tolak per baris, dan "Setujui semua" dengan konfirmasi. API `admin/api/approve_absence.php` kini menerima `ids` (batch, maks 200).
+- Aktivitas Terkini di dashboard: pengajuan absensi yang masih Pending punya tombol Setujui/Tolak/Lihat bukti.
+- Hitungan laki-laki/perempuan (`jenis_kelamin`) di kartu sekolah (Data Siswa dan Data Absensi) dan total.
+- Angkatan PKL: dikelompokkan dari tanggal PKL siswa (tanpa kolom baru). Data Siswa punya navigasi sebelumnya/berikutnya, chip pilih angkatan, dan ringkasan (peserta, sekolah, L/P, kehadiran). Helper ada di `config/database.php` (`angkatan_*`).
+- Jadwal PKL di dashboard sekarang hanya mengubah angkatan aktif; angkatan lama tidak ikut tertimpa.
+- Mobile: `assets/css/mobile.css` (dimuat di semua halaman). Tabel Absensi, Siswa, Laporan, dan Riwayat jadi kartu di bawah 768px; kartu ringkasan 2 kolom.
+
+Sudah diuji 29 Nov 2026:
+- Semua file PHP lolos `php -l`.
+- Dashboard, Data Siswa, Absensi (filter Pending), Laporan, Tambah Siswa, dan Profil merespons 200 tanpa warning PHP.
+- API approve: action tidak valid ditolak 400; mode batch melewati pengajuan yang sudah diproses; approve tunggal pada data terproses ditolak.
+- Data Siswa default menampilkan angkatan terbaru (3 dari 9 siswa di data uji); "Semua angkatan" menampilkan 9.
+
+Catatan:
+- Tampilan kartu HP belum dicek visual di perangkat nyata.
+- Di tampilan kartu HP, header tabel (urut kolom) disembunyikan sehingga sorting hanya tersedia di desktop.
+- Enam halaman sempat memuat Tailwind dua kali; duplikatnya sudah dibuang.

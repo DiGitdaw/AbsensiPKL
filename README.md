@@ -9,13 +9,14 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 ### Pembimbing (admin)
 
 - Login dengan nama/username dan password. Nama diingat selama 30 hari, sehingga login berikutnya cukup mengisi password.
-- Dashboard dengan ringkasan kehadiran, grafik, dan kartu **Jadwal PKL** yang berlaku untuk semua peserta.
-- Kartu per sekolah menampilkan jumlah hadir/total peserta dan jumlah pengajuan yang menunggu persetujuan. Maksimal tiga kartu ditampilkan, sisanya lewat tombol "Lihat semua sekolah".
+- Dashboard dengan ringkasan kehadiran, grafik, dan kartu **Jadwal PKL** untuk angkatan aktif.
+- Kartu per sekolah menampilkan jumlah hadir/total peserta, jumlah laki-laki/perempuan, dan jumlah pengajuan yang menunggu persetujuan. Maksimal tiga kartu ditampilkan, sisanya lewat tombol "Lihat semua sekolah". Kartu yang punya pengajuan Pending menyediakan tombol "Tinjau & setujui".
 - Manajemen data peserta: tambah satuan atau **tambah massal per sekolah** dengan satu password kelompok. Nama sekolah, kelas, jurusan, dan tanggal PKL diingat dari input terakhir.
+- **Angkatan PKL** di Data Siswa: peserta dikelompokkan dari tanggal PKL, dengan navigasi angkatan, chip pilih angkatan, dan ringkasan jumlah peserta, sekolah, laki-laki/perempuan, serta persentase kehadiran. Data angkatan lama tetap tersimpan.
 - Pilihan jurusan berupa kartu kode (misalnya `RPL`, `TKP`) dengan nama lengkap di bawahnya, plus opsi "Lainnya" untuk input manual.
-- Tanggal mulai dan selesai PKL bisa diubah untuk kebutuhan reschedule.
+- Tanggal mulai dan selesai PKL bisa diubah untuk kebutuhan reschedule. Perubahan hanya berlaku untuk angkatan aktif; angkatan sebelumnya tidak ikut berubah.
 - Filter sekolah, jenis peserta, kelas, dan jurusan pada halaman Absensi, Data Siswa, dan Laporan.
-- Persetujuan atau penolakan pengajuan absensi beserta bukti foto.
+- Persetujuan atau penolakan pengajuan absensi beserta bukti foto, satu per satu atau massal (maksimal 200 pengajuan sekaligus). Pengajuan Pending juga bisa diproses langsung dari Aktivitas Terkini di dashboard.
 - Ekspor laporan ke PDF dan Excel.
 - Profil pembimbing memakai nomor HP sebagai kontak, yang juga tampil di halaman pembimbing portal siswa.
 - Log aktivitas seluruh tindakan pengguna.
@@ -27,6 +28,10 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 - Melihat riwayat absensi dan status persetujuannya.
 - Mengubah nama, foto profil, dan password sendiri. Password kelompok bisa diganti setelah akun pertama dipakai.
 - Melihat profil pembimbing beserta nomor HP untuk dihubungi.
+
+### Tampilan HP
+
+- Tabel Data Siswa, Absensi, Laporan, dan Riwayat otomatis berubah menjadi kartu di layar di bawah 768px, dengan kartu ringkasan dua kolom dan tombol yang lebih besar.
 
 ## Teknologi
 
