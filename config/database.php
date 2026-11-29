@@ -181,6 +181,155 @@ function sekolah_options($conn)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Angkatan PKL
+// Angkatan = kelompok siswa dengan tanggal PKL (mulai, selesai) yang sama.
+// Tidak butuh kolom baru; dikelompokkan dari data siswa.
+// Kuncinya: "YYYY-MM-DD|YYYY-MM-DD" (selesai boleh kosong) atau "none" (belum dijadwalkan).
+// ---------------------------------------------------------------------------
+
+function angkatan_key($mulai, $selesai)
+{
+    if (empty($mulai)) {
+        return 'none';
+    }
+    return $mulai . '|' . (empty($selesai) ? '' : $selesai);
+}
+
+// Potongan SQL (diawali " AND") dan parameternya untuk memfilter siswa per angkatan.
+function angkatan_filter($key, $alias = '', $prefix = 'ang')
+{
+    $a = $alias !== '' ? $alias . '.' : '';
+
+    if ($key === 'none') {
+        return [" AND {$a}pkl_mulai IS NULL", []];
+    }
+
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})?$/', $key, $m)) {
+        $sql = " AND {$a}pkl_mulai = :{$prefix}_m";
+        $params = [$prefix . '_m' => $m[1]];
+        $selesai = $m[2] ?? '';
+
+        if ($selesai !== '') {
+            $sql .= " AND {$a}pkl_selesai = :{$prefix}_s";
+            $params[$prefix . '_s'] = $selesai;
+        } else {
+            $sql .= " AND {$a}pkl_selesai IS NULL";
+        }
+
+        return [$sql, $params];
+    }
+
+    return ['', []];
+}
+
+function tanggal_indo($tanggal, $dengan_tahun = true)
+{
+    if (empty($tanggal)) {
+        return '-';
+    }
+
+    $bulan = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $ts = strtotime($tanggal);
+
+    if ($ts === false) {
+        return '-';
+    }
+
+    return date('j', $ts) . ' ' . $bulan[(int)date('n', $ts)] . ($dengan_tahun ? ' ' . date('Y', $ts) : '');
+}
+
+function angkatan_label($mulai, $selesai)
+{
+    if (empty($mulai)) {
+        return 'Belum dijadwalkan';
+    }
+
+    if (empty($selesai)) {
+        return 'Mulai ' . tanggal_indo($mulai);
+    }
+
+    $tahun_sama = date('Y', strtotime($mulai)) === date('Y', strtotime($selesai));
+    return tanggal_indo($mulai, !$tahun_sama) . ' - ' . tanggal_indo($selesai);
+}
+
+// Semua angkatan, terbaru dulu. Siswa tanpa jadwal digabung jadi satu angkatan "none" di urutan terakhir.
+function angkatan_daftar($conn)
+{
+    try {
+        $rows = $conn->query(
+            "SELECT pkl_mulai, pkl_selesai, COUNT(*) AS total,
+                    SUM(jenis_kelamin = 'L') AS laki, SUM(jenis_kelamin = 'P') AS perempuan
+             FROM siswa
+             GROUP BY pkl_mulai, pkl_selesai
+             ORDER BY pkl_mulai IS NULL, pkl_mulai DESC, pkl_selesai DESC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+
+    $daftar = [];
+
+    foreach ($rows as $r) {
+        $key = angkatan_key($r['pkl_mulai'], $r['pkl_selesai']);
+
+        if (!isset($daftar[$key])) {
+            $daftar[$key] = [
+                'key' => $key,
+                'mulai' => $key === 'none' ? null : $r['pkl_mulai'],
+                'selesai' => $key === 'none' ? null : $r['pkl_selesai'],
+                'total' => 0,
+                'laki' => 0,
+                'perempuan' => 0,
+            ];
+        }
+
+        $daftar[$key]['total'] += (int)$r['total'];
+        $daftar[$key]['laki'] += (int)$r['laki'];
+        $daftar[$key]['perempuan'] += (int)$r['perempuan'];
+    }
+
+    return array_values($daftar);
+}
+
+// Status angkatan terhadap hari ini: Akan datang / Berlangsung / Selesai
+function angkatan_status($mulai, $selesai)
+{
+    if (empty($mulai)) {
+        return '';
+    }
+
+    $hari_ini = date('Y-m-d');
+
+    if ($mulai > $hari_ini) {
+        return 'Akan datang';
+    }
+
+    if (!empty($selesai) && $selesai < $hari_ini) {
+        return 'Selesai';
+    }
+
+    return 'Berlangsung';
+}
+
+// Angkatan aktif = angkatan berjadwal dengan tanggal mulai paling baru. Null jika belum ada yang berjadwal.
+function angkatan_aktif($conn)
+{
+    foreach (angkatan_daftar($conn) as $a) {
+        if ($a['key'] !== 'none') {
+            return $a;
+        }
+    }
+    return null;
+}
+
+// Badge jumlah laki-laki / perempuan (ikon mars / venus)
+function gender_badges($laki, $perempuan)
+{
+    return '<span class="inline-flex items-center gap-1 text-xs font-medium text-blue-700" title="Laki-laki"><i class="fas fa-mars"></i>' . (int)$laki . '</span>'
+        . '<span class="inline-flex items-center gap-1 text-xs font-medium text-pink-600" title="Perempuan"><i class="fas fa-venus"></i>' . (int)$perempuan . '</span>';
+}
+
 // Function to check if user is logged in as admin
 function isAdminLoggedIn()
 {

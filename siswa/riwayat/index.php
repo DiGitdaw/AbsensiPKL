@@ -86,6 +86,7 @@ $attendance_percentage = $total_days > 0 ? round(($present_days / $total_days) *
     <title>Riwayat Absensi - Absensi DJKI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/theme.css">
+    <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/mobile.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -474,7 +475,7 @@ $attendance_percentage = $total_days > 0 ? round(($present_days / $total_days) *
 
                     <?php if (count($attendance_records) > 0) : ?>
                         <div class="overflow-x-auto no-scrollbar">
-                            <table class="w-full table-compact">
+                            <table class="w-full table-compact table-stack">
                                 <thead>
                                     <tr class="border-b border-gray-200 bg-gray-100">
                                         <th class="text-left p-4 text-sm font-medium text-gray-700">Tanggal</th>
@@ -488,13 +489,13 @@ $attendance_percentage = $total_days > 0 ? round(($present_days / $total_days) *
                                 <tbody>
                                     <?php foreach ($attendance_records as $record) : ?>
                                         <tr class="border-b border-gray-200 hover:bg-gray-100">
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm td-title" data-label="Tanggal">
                                                 <?= $record['formatted_date'] ?>
                                             </td>
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm" data-label="Jam Masuk">
                                                 <?= $record['formatted_time'] ?: '—' ?>
                                             </td>
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm" data-label="Status">
                                                 <span class="status-badge status-<?= strtolower($record['status']) ?>">
                                                     <?php
                                                     // Icon based on status
@@ -511,7 +512,7 @@ $attendance_percentage = $total_days > 0 ? round(($present_days / $total_days) *
                                                     <?= $record['status'] ?>
                                                 </span>
                                             </td>
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm" data-label="Persetujuan">
                                                 <span class="status-badge approval-<?= strtolower($record['approval_status']) ?>">
                                                     <?php
                                                     // Icon based on approval status
@@ -526,10 +527,10 @@ $attendance_percentage = $total_days > 0 ? round(($present_days / $total_days) *
                                                     <?= $record['approval_status'] ?>
                                                 </span>
                                             </td>
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm td-wide" data-label="Keterangan">
                                                 <?= !empty($record['keterangan']) ? htmlspecialchars($record['keterangan']) : '—' ?>
                                             </td>
-                                            <td class="p-4 text-sm">
+                                            <td class="p-4 text-sm" data-label="Bukti">
                                                 <?php if (!empty($record['bukti_foto'])) : ?>
                                                     <a href="#" onclick="showImagePreview('../../<?= $record['bukti_foto'] ?>')" class="text-blue-600 hover:text-blue-600 flex items-center gap-1">
                                                         <i class="fas fa-image"></i>

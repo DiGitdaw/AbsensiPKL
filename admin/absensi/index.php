@@ -18,7 +18,7 @@ $search = $_GET['search'] ?? '';
 
 // Statistik per sekolah untuk kartu (berdasarkan tanggal yang dipilih)
 $sekolah_stats = [];
-$sekolah_stmt = $conn->query("SELECT sekolah, COUNT(*) as total FROM siswa WHERE sekolah IS NOT NULL AND sekolah <> '' GROUP BY sekolah ORDER BY sekolah");
+$sekolah_stmt = $conn->query("SELECT sekolah, COUNT(*) as total, SUM(jenis_kelamin = 'L') AS laki, SUM(jenis_kelamin = 'P') AS perempuan FROM siswa WHERE sekolah IS NOT NULL AND sekolah <> '' GROUP BY sekolah ORDER BY sekolah");
 foreach ($sekolah_stmt->fetchAll() as $row) {
     $sekolah = $row['sekolah'];
 
@@ -35,6 +35,8 @@ foreach ($sekolah_stmt->fetchAll() as $row) {
     $sekolah_stats[] = [
         'sekolah' => $sekolah,
         'total' => (int)$row['total'],
+        'laki' => (int)$row['laki'],
+        'perempuan' => (int)$row['perempuan'],
         'hadir' => $hadir,
         'pending' => $pending,
     ];
@@ -158,6 +160,20 @@ $stmt->bindValue(':limit', (int)$items_per_page, PDO::PARAM_INT);
 $stmt->execute();
 $absensi_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// Id semua pengajuan Pending sesuai filter (semua halaman) untuk tombol "Setujui semua"
+$pending_ids = [];
+if ($approval_filter === 'Pending' && $total_items > 0) {
+    $ids_sql = str_replace('SELECT COUNT(*) as total', 'SELECT a.id', $count_sql) . ' ORDER BY a.id LIMIT 200';
+    $ids_stmt = $conn->prepare($ids_sql);
+    foreach ($params as $key => $value) {
+        if ($key != 'offset' && $key != 'limit') {
+            $ids_stmt->bindValue(':' . $key, $value);
+        }
+    }
+    $ids_stmt->execute();
+    $pending_ids = array_map('intval', $ids_stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
 // Get statistics for today - ADD APPROVAL STATUS FILTER
 $today = date('Y-m-d');
 $status_counts = [
@@ -241,6 +257,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
     <title>Data Absensi - Absensi DJKI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/theme.css">
+    <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/mobile.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <style>
         .glass-effect {
@@ -456,7 +473,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                 </header>
 
                 <!-- Stats Cards - Now responsive -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-6 stat-grid-sm">
                     <div class="glass-effect rounded-lg p-4 flex items-center">
                         <div class="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center mr-3">
                             <i class="fas fa-check text-green-500"></i>
@@ -513,24 +530,33 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                                 <a href="index.php" class="text-sm text-blue-600 hover:text-blue-700">Tutup</a>
                             <?php endif; ?>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4 stat-grid-sm">
                             <?php foreach ($sekolah_tampil as $s): ?>
-                                <a href="index.php?sekolah_pilihan=<?= urlencode($s['sekolah']) ?>&date=<?= $date_filter ?>"
-                                   class="glass-effect rounded-xl p-4 hover:border-blue-500 transition-colors">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <p class="font-semibold leading-snug break-words"><?= htmlspecialchars($s['sekolah']) ?></p>
-                                        <?php if ($s['pending'] > 0): ?>
-                                            <span class="shrink-0 inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full bg-red-100 text-red-700 text-xs font-bold" title="Menunggu persetujuan">
-                                                <?= $s['pending'] ?>
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <p class="mt-4 text-3xl font-bold">
-                                        <span class="text-blue-600"><?= $s['hadir'] ?></span>
-                                        <span class="text-gray-400 text-lg font-medium">/<?= $s['total'] ?></span>
-                                    </p>
-                                    <p class="text-xs text-gray-500 mt-1">siswa hadir pada <?= date('d/m/Y', strtotime($date_filter)) ?></p>
-                                </a>
+                                <div class="glass-effect rounded-xl hover:border-blue-500 transition-colors flex flex-col school-card">
+                                    <a href="index.php?sekolah_pilihan=<?= urlencode($s['sekolah']) ?>&date=<?= $date_filter ?>"
+                                        class="block p-4 flex-1">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <p class="font-semibold leading-snug break-words"><?= htmlspecialchars($s['sekolah']) ?></p>
+                                            <?php if ($s['pending'] > 0): ?>
+                                                <span class="shrink-0 inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full bg-red-100 text-red-700 text-xs font-bold" title="Menunggu persetujuan">
+                                                    <?= $s['pending'] ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <p class="mt-4 text-3xl font-bold school-card-count">
+                                            <span class="text-blue-600"><?= $s['hadir'] ?></span>
+                                            <span class="text-gray-400 text-lg font-medium">/<?= $s['total'] ?></span>
+                                        </p>
+                                        <p class="text-xs text-gray-500 mt-1">siswa hadir pada <?= date('d/m/Y', strtotime($date_filter)) ?></p>
+                                        <p class="mt-2 flex items-center gap-3"><?= gender_badges($s['laki'], $s['perempuan']) ?></p>
+                                    </a>
+                                    <?php if ($s['pending'] > 0): ?>
+                                        <a href="index.php?sekolah_pilihan=<?= urlencode($s['sekolah']) ?>&date=<?= $date_filter ?>&approval=Pending"
+                                            class="mx-3 mb-3 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-sm font-medium flex items-center justify-center gap-2 transition-colors">
+                                            <i class="fas fa-check-double"></i> Tinjau &amp; setujui (<?= $s['pending'] ?>)
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
                             <?php endforeach; ?>
 
                             <?php if (!$lihat_semua_sekolah && count($sekolah_stats) > 3): ?>
@@ -693,9 +719,21 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
 
                 <!-- Data Table - Made responsive with horizontal scroll on small screens -->
                 <div class="glass-effect rounded-xl overflow-hidden">
+                    <?php if ($approval_filter === 'Pending' && count($pending_ids) > 0): ?>
+                        <div class="p-3 md:p-4 border-b border-blue-100 bg-blue-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <p class="text-sm text-gray-700">
+                                <span class="font-semibold"><?= count($pending_ids) ?></span> pengajuan menunggu persetujuan<?= $sekolah_filter !== '' ? ' dari ' . htmlspecialchars($sekolah_filter) : '' ?>.
+                                Periksa bukti lewat tombol detail sebelum menyetujui.
+                            </p>
+                            <button type="button" data-ids="<?= implode(',', $pending_ids) ?>" onclick="approveBanyak(this)"
+                                class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg text-sm font-medium transition-colors shrink-0">
+                                <i class="fas fa-check-double mr-1"></i> Setujui semua (<?= count($pending_ids) ?>)
+                            </button>
+                        </div>
+                    <?php endif; ?>
                     <?php if (count($absensi_list) > 0): ?>
                         <div class="overflow-x-auto table-container">
-                            <table class="w-full whitespace-nowrap">
+                            <table class="w-full whitespace-nowrap table-stack">
                                 <thead>
                                     <tr class="bg-gray-50 text-gray-700 text-left">
                                         <th class="px-6 py-3 text-xs font-medium">
@@ -746,10 +784,10 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                                 <tbody class="divide-y divide-gray-200">
                                     <?php foreach ($absensi_list as $absensi): ?>
                                         <tr class="hover:bg-blue-50 transition-colors animate-fade-in">
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="No HP">
                                                 <?= htmlspecialchars($absensi['no_hp'] ?? '-') ?>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4 td-title" data-label="Nama">
                                                 <div class="flex items-center">
                                                     <img src="../../<?= $absensi['foto_profil'] ?: 'assets/default/avatar.png' ?>"
                                                         alt="Profile"
@@ -757,27 +795,39 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                                                     <span><?= htmlspecialchars($absensi['nama_lengkap']) ?></span>
                                                 </div>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Kelas">
                                                 <?= htmlspecialchars($absensi['kelas']) ?> <?= htmlspecialchars(jurusan_label($absensi['jurusan'])) ?>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Tanggal">
                                                 <?= date('d/m/Y', strtotime($absensi['tanggal'])) ?>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Jam">
                                                 <?= $absensi['jam_masuk'] !== '00:00:00' ? date('H:i', strtotime($absensi['jam_masuk'])) : '-' ?>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Status">
                                                 <span class="px-3 py-1 rounded-full text-xs status-<?= strtolower($absensi['status']) ?>">
                                                     <?= $absensi['status'] ?>
                                                 </span>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Approval">
                                                 <span class="px-3 py-1 rounded-full text-xs status-<?= strtolower($absensi['approval_status']) ?>">
                                                     <?= $absensi['approval_status'] ?>
                                                 </span>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4 td-actions" data-label="Aksi">
                                                 <div class="flex justify-center space-x-2">
+                                                    <?php if ($absensi['approval_status'] === 'Pending'): ?>
+                                                        <button type="button" onclick="approveSatu(<?= $absensi['id'] ?>, 'approve')"
+                                                            class="text-green-600 hover:text-green-700 p-1.5 rounded-full hover:bg-green-500/10"
+                                                            title="Setujui">
+                                                            <i class="fas fa-check"></i>
+                                                        </button>
+                                                        <button type="button" onclick="approveSatu(<?= $absensi['id'] ?>, 'reject')"
+                                                            class="text-red-500 hover:text-red-600 p-1.5 rounded-full hover:bg-red-500/10"
+                                                            title="Tolak">
+                                                            <i class="fas fa-ban"></i>
+                                                        </button>
+                                                    <?php endif; ?>
                                                     <a href="detail.php?id=<?= $absensi['id'] ?>"
                                                         class="text-blue-600 hover:text-blue-700 p-1.5 rounded-full hover:bg-blue-500/10"
                                                         title="Detail">
@@ -907,6 +957,45 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
         function hideDeleteModal() {
             document.getElementById('deleteModal').classList.add('hidden');
             document.body.classList.remove('overflow-hidden');
+        }
+
+        // Setujui / tolak pengajuan lewat API yang sama dengan notifikasi dashboard
+        async function kirimApproval(payload) {
+            const response = await fetch('../api/approve_absence.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data.error || data.message || 'Terjadi kesalahan');
+            }
+            return data;
+        }
+
+        async function approveSatu(id, action) {
+            const kata = action === 'approve' ? 'menyetujui' : 'menolak';
+            if (!confirm('Yakin ingin ' + kata + ' pengajuan ini?')) return;
+            try {
+                await kirimApproval({ id, action });
+                window.location.reload();
+            } catch (err) {
+                alert(err.message);
+            }
+        }
+
+        async function approveBanyak(btn) {
+            const ids = (btn.dataset.ids || '').split(',').map(Number).filter(Boolean);
+            if (ids.length === 0) return;
+            if (!confirm('Setujui ' + ids.length + ' pengajuan sekaligus? Pastikan bukti sudah diperiksa.')) return;
+            btn.disabled = true;
+            try {
+                await kirimApproval({ ids, action: 'approve' });
+                window.location.reload();
+            } catch (err) {
+                btn.disabled = false;
+                alert(err.message);
+            }
         }
 
         // Auto-submit filter changes

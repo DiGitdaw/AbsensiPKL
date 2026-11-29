@@ -369,6 +369,7 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
     <title>Laporan Absensi - Absensi DJKI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/theme.css">
+    <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/mobile.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -790,7 +791,7 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     <?php if (count($detail_records) > 0): ?>
                         <div class="overflow-x-auto table-container">
-                            <table class="w-full">
+                            <table class="w-full table-stack">
                                 <thead>
                                     <tr class="bg-gray-50 text-gray-700 text-left">
                                         <th class="px-6 py-3 text-xs font-medium">
@@ -830,11 +831,11 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
                                 <tbody class="divide-y divide-gray-200">
                                     <?php foreach ($detail_records as $data): ?>
                                         <tr class="hover:bg-blue-50 transition-colors">
-                                            <td class="px-6 py-4 text-sm">
+                                            <td class="px-6 py-4 text-sm" data-label="Tanggal">
                                                 <?= date('d/m/Y', strtotime($data['tanggal'])) ?>
                                             </td>
-                                            <td class="px-6 py-4 text-sm"><?= htmlspecialchars($data['no_hp'] ?? '-') ?></td>
-                                            <td class="px-6 py-4 text-sm">
+                                            <td class="px-6 py-4 text-sm" data-label="No HP"><?= htmlspecialchars($data['no_hp'] ?? '-') ?></td>
+                                            <td class="px-6 py-4 text-sm td-title" data-label="Nama Siswa">
                                                 <div class="flex items-center">
                                                     <img src="../../<?= $data['foto_profil'] ?: 'assets/default/avatar.png' ?>"
                                                         class="w-6 h-6 rounded-full mr-2 object-cover hidden sm:block"
@@ -842,18 +843,18 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
                                                     <?= htmlspecialchars($data['nama_lengkap']) ?>
                                                 </div>
                                             </td>
-                                            <td class="px-6 py-4 text-sm">
+                                            <td class="px-6 py-4 text-sm" data-label="Kelas">
                                                 <?= htmlspecialchars($data['kelas']) ?> <?= htmlspecialchars(jurusan_label($data['jurusan'])) ?>
                                             </td>
-                                            <td class="px-6 py-4 text-sm">
+                                            <td class="px-6 py-4 text-sm" data-label="Jam Masuk">
                                                 <?= $data['jam_masuk'] !== '00:00:00' ? date('H:i', strtotime($data['jam_masuk'])) : '-' ?>
                                             </td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Status">
                                                 <span class="px-3 py-1 rounded-full text-xs status-<?= strtolower($data['status']) ?>">
                                                     <?= $data['status'] ?>
                                                 </span>
                                             </td>
-                                            <td class="px-6 py-4 text-center">
+                                            <td class="px-6 py-4 text-center td-actions" data-label="Detail">
                                                 <a href="../absensi/detail.php?id=<?= $data['id'] ?>" class="text-blue-600 hover:text-blue-700">
                                                     <i class="fas fa-eye"></i>
                                                 </a>

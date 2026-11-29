@@ -14,12 +14,47 @@ $jurusan_filter = trim($_GET['jurusan'] ?? '');
 $jenis_filter = $_GET['jenis'] ?? '';
 $search = $_GET['search'] ?? '';
 
-// Kartu sekolah: jumlah siswa PKL per sekolah
+// Angkatan PKL: bila ada lebih dari satu angkatan, default-nya angkatan terbaru.
+// Bila hanya satu, tidak ada penyaringan dan widget angkatan disembunyikan.
+$angkatan_list = angkatan_daftar($conn);
+$ada_banyak_angkatan = count($angkatan_list) > 1;
+$angkatan_keys = array_column($angkatan_list, 'key');
+$angkatan_param = $_GET['angkatan'] ?? '';
+
+if (!$ada_banyak_angkatan) {
+    $angkatan_param = 'semua';
+} elseif ($angkatan_param !== 'semua' && !in_array($angkatan_param, $angkatan_keys, true)) {
+    $angkatan_param = $angkatan_list[0]['key'];
+}
+
+[$ang_sql, $ang_params] = $angkatan_param === 'semua' ? ['', []] : angkatan_filter($angkatan_param);
+
+// Kartu sekolah: jumlah siswa PKL per sekolah beserta laki-laki / perempuan
 $sekolah_cards = [];
 try {
-    $sekolah_cards = $conn->query("SELECT sekolah, COUNT(*) as total FROM siswa WHERE sekolah IS NOT NULL AND sekolah <> '' GROUP BY sekolah ORDER BY sekolah")->fetchAll();
+    $sekolah_stmt = $conn->prepare("SELECT sekolah, COUNT(*) as total, SUM(jenis_kelamin = 'L') AS laki, SUM(jenis_kelamin = 'P') AS perempuan
+        FROM siswa WHERE sekolah IS NOT NULL AND sekolah <> ''" . $ang_sql . " GROUP BY sekolah ORDER BY sekolah");
+    $sekolah_stmt->execute($ang_params);
+    $sekolah_cards = $sekolah_stmt->fetchAll();
 } catch (PDOException $e) {
     $sekolah_cards = [];
+}
+
+// Total laki-laki / perempuan dan jumlah sekolah pada angkatan yang dipilih
+$gender_stmt = $conn->prepare("SELECT SUM(jenis_kelamin = 'L') AS laki, SUM(jenis_kelamin = 'P') AS perempuan,
+    COUNT(DISTINCT NULLIF(sekolah, '')) AS jumlah_sekolah FROM siswa WHERE 1=1" . $ang_sql);
+$gender_stmt->execute($ang_params);
+$gender_total = $gender_stmt->fetch(PDO::FETCH_ASSOC);
+
+// Ringkasan kehadiran angkatan yang dipilih (hanya absensi yang sudah disetujui)
+$ringkasan_angkatan = null;
+if ($angkatan_param !== 'semua') {
+    [$rk_sql, $rk_params] = angkatan_filter($angkatan_param, 's', 'rk');
+    $rk_stmt = $conn->prepare("SELECT COUNT(*) AS total, SUM(a.status IN ('Hadir', 'Terlambat')) AS hadir,
+        SUM(a.status = 'Sakit') AS sakit, SUM(a.status = 'Izin') AS izin, SUM(a.status = 'Alpha') AS alpha
+        FROM absensi a JOIN siswa s ON s.id = a.siswa_id WHERE a.approval_status = 'Approved'" . $rk_sql);
+    $rk_stmt->execute($rk_params);
+    $ringkasan_angkatan = $rk_stmt->fetch(PDO::FETCH_ASSOC);
 }
 $lihat_semua_sekolah = isset($_GET['lihat_semua_sekolah']);
 $sekolah_tampil = $lihat_semua_sekolah ? $sekolah_cards : array_slice($sekolah_cards, 0, 3);
@@ -43,6 +78,11 @@ $params = [];
 
 // Base query for data
 $sql = "SELECT * FROM siswa WHERE 1=1";
+
+// Batasi ke angkatan yang dipilih
+$sql .= $ang_sql;
+$count_sql .= $ang_sql;
+$params = array_merge($params, $ang_params);
 
 // Apply filters
 if ($kelas_filter) {
@@ -111,11 +151,13 @@ $stmt->execute();
 $siswa_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Count students by class and major
-$sql = "SELECT COUNT(*) as count, kelas, jurusan 
-        FROM siswa 
-        GROUP BY kelas, jurusan 
-        ORDER BY kelas ASC, jurusan ASC";
-$stats = $conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+$stats_stmt = $conn->prepare("SELECT COUNT(*) as count, kelas, jurusan
+        FROM siswa WHERE 1=1" . $ang_sql . "
+        GROUP BY kelas, jurusan
+        ORDER BY kelas ASC, jurusan ASC");
+$stats_stmt->execute($ang_params);
+$stats = $stats_stmt->fetchAll(PDO::FETCH_ASSOC);
+$total_students_angkatan = array_sum(array_column($stats, 'count'));
 
 // Helper functions for sorting
 function buildSortUrl($column)
@@ -170,6 +212,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
     <title>Data Siswa - Absensi DJKI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/theme.css">
+    <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/mobile.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <style>
         .glass-effect {
@@ -343,8 +386,97 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                     </div>
                 <?php endif; ?>
 
+                <?php if ($ada_banyak_angkatan): ?>
+                    <?php
+                    $idx_angkatan = array_search($angkatan_param, $angkatan_keys, true);
+                    $angkatan_terpilih = $idx_angkatan !== false ? $angkatan_list[$idx_angkatan] : null;
+                    $angkatan_lebih_baru = ($idx_angkatan !== false && $idx_angkatan > 0) ? $angkatan_list[$idx_angkatan - 1] : null;
+                    $angkatan_lebih_lama = ($idx_angkatan !== false && $idx_angkatan < count($angkatan_list) - 1) ? $angkatan_list[$idx_angkatan + 1] : null;
+                    ?>
+                    <!-- Angkatan PKL: navigasi angkatan dan ringkasan riwayat -->
+                    <div class="glass-effect rounded-xl p-4 md:p-5 mb-6" id="angkatanCard">
+                        <div class="flex items-center justify-between gap-2">
+                            <?php if ($angkatan_lebih_lama): ?>
+                                <a href="index.php?<?= http_build_query(['angkatan' => $angkatan_lebih_lama['key']]) ?>"
+                                    class="h-10 w-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center"
+                                    title="Angkatan sebelumnya" aria-label="Angkatan sebelumnya">
+                                    <i class="fas fa-chevron-left"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="h-10 w-10 shrink-0 rounded-lg bg-gray-50 text-gray-300 flex items-center justify-center"><i class="fas fa-chevron-left"></i></span>
+                            <?php endif; ?>
+
+                            <div class="text-center min-w-0">
+                                <p class="text-xs text-gray-500">Angkatan PKL</p>
+                                <?php if ($angkatan_terpilih): ?>
+                                    <p class="font-semibold leading-snug"><?= htmlspecialchars(angkatan_label($angkatan_terpilih['mulai'], $angkatan_terpilih['selesai'])) ?></p>
+                                    <?php $status_angkatan = angkatan_status($angkatan_terpilih['mulai'], $angkatan_terpilih['selesai']); ?>
+                                    <?php if ($status_angkatan !== ''): ?>
+                                        <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-xs <?= $status_angkatan === 'Berlangsung' ? 'bg-green-100 text-green-700' : ($status_angkatan === 'Selesai' ? 'bg-gray-100 text-gray-600' : 'bg-blue-100 text-blue-700') ?>">
+                                            <?= $status_angkatan ?>
+                                        </span>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <p class="font-semibold">Semua angkatan</p>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if ($angkatan_lebih_baru): ?>
+                                <a href="index.php?<?= http_build_query(['angkatan' => $angkatan_lebih_baru['key']]) ?>"
+                                    class="h-10 w-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center"
+                                    title="Angkatan berikutnya" aria-label="Angkatan berikutnya">
+                                    <i class="fas fa-chevron-right"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="h-10 w-10 shrink-0 rounded-lg bg-gray-50 text-gray-300 flex items-center justify-center"><i class="fas fa-chevron-right"></i></span>
+                            <?php endif; ?>
+                        </div>
+
+                        <!-- Ringkasan angkatan -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 text-sm angkatan-summary">
+                            <div class="rounded-lg bg-gray-50 p-3">
+                                <p class="text-xs text-gray-500">Peserta</p>
+                                <p class="text-lg font-bold"><?= (int)$total_students_angkatan ?></p>
+                            </div>
+                            <div class="rounded-lg bg-gray-50 p-3">
+                                <p class="text-xs text-gray-500">Sekolah/Kampus</p>
+                                <p class="text-lg font-bold"><?= (int)($gender_total['jumlah_sekolah'] ?? 0) ?></p>
+                            </div>
+                            <div class="rounded-lg bg-gray-50 p-3">
+                                <p class="text-xs text-gray-500">Laki-laki / Perempuan</p>
+                                <p class="mt-1 flex items-center gap-3"><?= gender_badges($gender_total['laki'] ?? 0, $gender_total['perempuan'] ?? 0) ?></p>
+                            </div>
+                            <div class="rounded-lg bg-gray-50 p-3">
+                                <p class="text-xs text-gray-500">Kehadiran (disetujui)</p>
+                                <?php if ($ringkasan_angkatan && (int)$ringkasan_angkatan['total'] > 0): ?>
+                                    <?php $persen_hadir = (int)round(((int)$ringkasan_angkatan['hadir'] / (int)$ringkasan_angkatan['total']) * 100); ?>
+                                    <p class="text-lg font-bold"><?= $persen_hadir ?>%</p>
+                                    <p class="text-xs text-gray-500">Sakit <?= (int)$ringkasan_angkatan['sakit'] ?> &middot; Izin <?= (int)$ringkasan_angkatan['izin'] ?> &middot; Alpha <?= (int)$ringkasan_angkatan['alpha'] ?></p>
+                                <?php else: ?>
+                                    <p class="text-sm text-gray-500 mt-1"><?= $ringkasan_angkatan === null ? 'Pilih satu angkatan' : 'Belum ada data' ?></p>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Pilih angkatan langsung (geser ke samping di HP) -->
+                        <div class="mt-4 flex gap-2 overflow-x-auto no-scrollbar pb-1 angkatan-chips">
+                            <?php foreach ($angkatan_list as $ang): ?>
+                                <?php $aktif_chip = $ang['key'] === $angkatan_param; ?>
+                                <a href="index.php?<?= http_build_query(['angkatan' => $ang['key']]) ?>"
+                                    class="shrink-0 px-3 py-1.5 rounded-full text-xs border transition-colors <?= $aktif_chip ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-400' ?>">
+                                    <?= htmlspecialchars(angkatan_label($ang['mulai'], $ang['selesai'])) ?> (<?= (int)$ang['total'] ?>)
+                                </a>
+                            <?php endforeach; ?>
+                            <a href="index.php?angkatan=semua"
+                                class="shrink-0 px-3 py-1.5 rounded-full text-xs border transition-colors <?= $angkatan_param === 'semua' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-400' ?>">
+                                Semua angkatan
+                            </a>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Ringkasan total dan kartu sekolah -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6 stat-grid-sm">
                     <?php
                     $total_students = 0;
                     foreach ($stats as $stat) {
@@ -360,17 +492,19 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                         <div>
                             <p class="text-xs text-gray-700">Total Siswa</p>
                             <p class="text-xl font-bold"><?= $total_students ?></p>
+                            <p class="mt-1 flex items-center gap-3"><?= gender_badges($gender_total['laki'] ?? 0, $gender_total['perempuan'] ?? 0) ?></p>
                         </div>
                     </div>
 
                     <?php foreach ($sekolah_tampil as $s): ?>
                         <?php $sekolah_aktif = $sekolah_filter !== '' && $sekolah_filter === $s['sekolah']; ?>
-                        <a href="index.php?sekolah_pilihan=<?= urlencode($s['sekolah']) ?>"
+                        <a href="index.php?sekolah_pilihan=<?= urlencode($s['sekolah']) ?>&angkatan=<?= urlencode($angkatan_param) ?>"
                             class="glass-effect rounded-lg p-4 hover:border-blue-500 transition-colors <?= $sekolah_aktif ? 'border-blue-500 ring-1 ring-blue-500' : '' ?>">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p class="text-xs text-gray-700 truncate" title="<?= htmlspecialchars($s['sekolah']) ?>"><?= htmlspecialchars($s['sekolah']) ?></p>
                                     <p class="text-xl font-bold mt-1"><?= (int)$s['total'] ?> <span class="text-xs font-normal text-gray-500">siswa</span></p>
+                                    <p class="mt-1 flex items-center gap-3"><?= gender_badges($s['laki'], $s['perempuan']) ?></p>
                                 </div>
                                 <span class="h-10 w-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                                     <i class="fas fa-school"></i>
@@ -380,7 +514,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                     <?php endforeach; ?>
 
                     <?php if (!$lihat_semua_sekolah && count($sekolah_cards) > 3): ?>
-                        <a href="index.php?lihat_semua_sekolah=1"
+                        <a href="index.php?lihat_semua_sekolah=1&angkatan=<?= urlencode($angkatan_param) ?>"
                             class="glass-effect rounded-lg p-4 flex items-center gap-3 hover:border-blue-500 transition-colors">
                             <span class="h-10 w-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                                 <i class="fas fa-layer-group"></i>
@@ -391,7 +525,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                             </span>
                         </a>
                     <?php elseif ($lihat_semua_sekolah): ?>
-                        <a href="index.php"
+                        <a href="index.php?angkatan=<?= urlencode($angkatan_param) ?>"
                             class="glass-effect rounded-lg p-4 flex items-center gap-3 hover:border-blue-500 transition-colors">
                             <span class="h-10 w-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                                 <i class="fas fa-times"></i>
@@ -416,6 +550,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                         <!-- Preserve sort parameters -->
                         <input type="hidden" name="sort" value="<?= $sort_column ?>">
                         <input type="hidden" name="order" value="<?= $sort_order ?>">
+                        <input type="hidden" name="angkatan" value="<?= htmlspecialchars($angkatan_param) ?>">
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
                             <div>
@@ -508,7 +643,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                 <div class="glass-effect rounded-xl overflow-hidden">
                     <?php if (count($siswa_list) > 0): ?>
                         <div class="overflow-x-auto table-container">
-                            <table class="w-full whitespace-nowrap">
+                            <table class="w-full whitespace-nowrap table-stack">
                                 <thead>
                                     <tr class="bg-gray-50 text-gray-700 text-left">
                                         <th class="px-6 py-3 text-xs font-medium">
@@ -536,7 +671,7 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                                 <tbody class="divide-y divide-gray-200">
                                     <?php foreach ($siswa_list as $siswa): ?>
                                         <tr class="hover:bg-blue-50 transition-colors animate-fade-in">
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4 td-title" data-label="Nama">
                                                 <div class="flex items-center">
                                                     <img src="../../<?= $siswa['foto_profil'] ?: 'assets/default/avatar.png' ?>"
                                                         alt="<?= htmlspecialchars($siswa['nama_lengkap']) ?>"
@@ -544,10 +679,10 @@ if (isset($_GET['delete']) && $_GET['delete'] == 'success') {
                                                     <span><?= htmlspecialchars($siswa['nama_lengkap']) ?></span>
                                                 </div>
                                             </td>
-                                            <td class="px-6 py-4"><?= $siswa['kelas'] ?></td>
-                                            <td class="px-6 py-4 hidden md:table-cell"><?= htmlspecialchars($siswa['sekolah'] ?? '') ?></td>
-                                            <td class="px-6 py-4"><?= htmlspecialchars(jurusan_label($siswa['jurusan'])) ?></td>
-                                            <td class="px-6 py-4">
+                                            <td class="px-6 py-4" data-label="Kelas"><?= $siswa['kelas'] ?></td>
+                                            <td class="px-6 py-4 hidden md:table-cell" data-label="Sekolah"><?= htmlspecialchars($siswa['sekolah'] ?? '') ?></td>
+                                            <td class="px-6 py-4" data-label="Jurusan"><?= htmlspecialchars(jurusan_label($siswa['jurusan'])) ?></td>
+                                            <td class="px-6 py-4 td-actions" data-label="Aksi">
                                                 <div class="flex justify-center space-x-2">
                                                     <a href="detail.php?id=<?= $siswa['id'] ?>"
                                                         class="text-blue-600 hover:text-blue-700 p-1.5 rounded-full hover:bg-blue-500/10"

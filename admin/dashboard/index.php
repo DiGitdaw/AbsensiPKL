@@ -6,9 +6,17 @@ if (!isset($_SESSION['admin_id'])) {
     exit();
 }
 
-// Jadwal PKL
+// Jadwal PKL: yang diubah di sini adalah angkatan aktif (angkatan berjadwal terbaru).
+// Angkatan sebelumnya tidak disentuh supaya riwayatnya tetap utuh.
+$angkatan_aktif = angkatan_aktif($conn);
+$jumlah_angkatan = count(angkatan_daftar($conn));
+
 $pkl_mulai = get_pengaturan($conn, 'pkl_mulai', '');
 $pkl_selesai = get_pengaturan($conn, 'pkl_selesai', '');
+if ($angkatan_aktif) {
+    $pkl_mulai = $angkatan_aktif['mulai'] ?? '';
+    $pkl_selesai = $angkatan_aktif['selesai'] ?? '';
+}
 $pkl_pesan = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_jadwal'])) {
@@ -19,15 +27,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_jadwal'])) {
     set_pengaturan($conn, 'pkl_selesai', $baru_selesai);
 
     if ($baru_mulai !== '' && $baru_selesai !== '') {
-        $stmt = $conn->prepare("UPDATE siswa SET pkl_mulai = :mulai, pkl_selesai = :selesai");
-        $stmt->execute(['mulai' => $baru_mulai, 'selesai' => $baru_selesai]);
-        $pkl_pesan = 'Jadwal PKL diperbarui dan diterapkan ke semua siswa.';
+        $filter_key = $angkatan_aktif ? $angkatan_aktif['key'] : 'none';
+        [$filter_sql, $filter_params] = angkatan_filter($filter_key);
+        $stmt = $conn->prepare("UPDATE siswa SET pkl_mulai = :mulai, pkl_selesai = :selesai WHERE 1=1" . $filter_sql);
+        $stmt->execute(array_merge(['mulai' => $baru_mulai, 'selesai' => $baru_selesai], $filter_params));
+        $pkl_pesan = $jumlah_angkatan > 1
+            ? 'Jadwal angkatan aktif diperbarui. Angkatan sebelumnya tidak berubah.'
+            : 'Jadwal PKL diperbarui dan diterapkan ke semua siswa.';
     } else {
         $pkl_pesan = 'Jadwal PKL disimpan.';
     }
 
     $pkl_mulai = $baru_mulai;
     $pkl_selesai = $baru_selesai;
+    $angkatan_aktif = angkatan_aktif($conn);
 }
 
 // Get today's statistics - ADD APPROVAL STATUS FILTER
@@ -115,7 +128,12 @@ $notifications = $conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 // Get recent activities
 $sql = "SELECT al.*, COALESCE(a.nama_lengkap, s.nama_lengkap, 'System') as user_name,
         COALESCE(a.foto_profil, s.foto_profil, 'assets/default/photo-profile.png') as user_photo,
-        DATE_FORMAT(al.created_at, '%H:%i') as time
+        DATE_FORMAT(al.created_at, '%H:%i') as time,
+        (SELECT p.id FROM absensi p
+            WHERE al.user_type = 'siswa' AND al.activity_type = 'absensi'
+            AND p.siswa_id = al.user_id AND p.approval_status = 'Pending'
+            AND p.created_at BETWEEN al.created_at - INTERVAL 2 MINUTE AND al.created_at + INTERVAL 2 MINUTE
+            ORDER BY p.id DESC LIMIT 1) AS pending_absensi_id
         FROM activity_log al
         LEFT JOIN admin a ON al.user_type = 'admin' AND al.user_id = a.id
         LEFT JOIN siswa s ON al.user_type = 'siswa' AND al.user_id = s.id
@@ -140,6 +158,7 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
     <title>Dashboard Admin - Absensi DJKI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/theme.css">
+    <link rel="stylesheet" href="<?= str_repeat('../', substr_count($_SERVER['PHP_SELF'], '/') - 1) ?>assets/css/mobile.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -425,7 +444,7 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                 </div>
 
                 <!-- Statistics Grid - Now responsive with smaller screens support -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 mb-6 md:mb-8">
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 mb-6 md:mb-8 stat-grid">
                     <!-- Hadir Card -->
                     <div class="glass-effect rounded-xl p-4 md:p-6 hover:bg-blue-50 transition-all duration-300 transform hover:scale-[1.02] hover:shadow-lg hover:shadow-green-800/10 cursor-pointer" data-stat="hadir">
                         <div class="flex justify-between items-start">
@@ -586,7 +605,15 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
 
                 <!-- Jadwal PKL -->
                 <div class="glass-effect rounded-xl p-4 md:p-6 mb-6">
-                    <h3 class="text-lg font-semibold mb-3 md:mb-4">Jadwal PKL</h3>
+                    <h3 class="text-lg font-semibold mb-1 md:mb-2">Jadwal PKL</h3>
+                    <?php if ($angkatan_aktif): ?>
+                        <p class="text-xs text-gray-500 mb-3 md:mb-4">
+                            Angkatan aktif: <span class="font-medium text-gray-700"><?= htmlspecialchars(angkatan_label($angkatan_aktif['mulai'], $angkatan_aktif['selesai'])) ?></span>
+                            &middot; <?= (int)$angkatan_aktif['total'] ?> peserta
+                        </p>
+                    <?php else: ?>
+                        <div class="mb-3 md:mb-4"></div>
+                    <?php endif; ?>
                     <?php if ($pkl_pesan): ?>
                         <p class="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-4"><?= htmlspecialchars($pkl_pesan) ?></p>
                     <?php endif; ?>
@@ -608,7 +635,13 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                             </button>
                         </div>
                     </form>
-                    <p class="text-xs text-gray-500 mt-2">Perubahan diterapkan ke semua siswa, termasuk reschedule dari sekolah.</p>
+                    <p class="text-xs text-gray-500 mt-2">
+                        <?php if ($jumlah_angkatan > 1): ?>
+                            Perubahan hanya berlaku untuk angkatan aktif (termasuk reschedule dari sekolah). Angkatan sebelumnya tidak ikut berubah.
+                        <?php else: ?>
+                            Perubahan diterapkan ke semua siswa, termasuk reschedule dari sekolah.
+                        <?php endif; ?>
+                    </p>
                 </div>
 
                 <!-- Charts & Activities Grid - Now responsive -->
@@ -684,6 +717,22 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                                                     <?= $activity['time'] ?>
                                                 </div>
                                             </div>
+
+                                            <?php if (!empty($activity['pending_absensi_id'])): ?>
+                                                <?php $pid = (int)$activity['pending_absensi_id']; ?>
+                                                <div class="mt-2 flex flex-wrap items-center gap-2" data-activity-pending="<?= $pid ?>">
+                                                    <span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200">Menunggu persetujuan</span>
+                                                    <button type="button" onclick="handleAbsence(<?= $pid ?>, 'approve')"
+                                                        class="text-xs px-2.5 py-1 rounded-lg bg-green-500/10 text-green-700 hover:bg-green-500/20 transition-colors">
+                                                        <i class="fas fa-check mr-1"></i>Setujui
+                                                    </button>
+                                                    <button type="button" onclick="handleAbsence(<?= $pid ?>, 'reject')"
+                                                        class="text-xs px-2.5 py-1 rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 transition-colors">
+                                                        <i class="fas fa-times mr-1"></i>Tolak
+                                                    </button>
+                                                    <a href="../absensi/detail.php?id=<?= $pid ?>" class="text-xs text-blue-600 hover:text-blue-700">Lihat bukti</a>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </div>
@@ -1151,9 +1200,19 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                                 updateNotificationUI(data.remaining);
                             }, 300);
                         }, 300);
+                    } else {
+                        // Pengajuan tidak ada di panel notifikasi (misalnya disetujui dari Aktivitas Terkini)
+                        updateNotificationUI(data.remaining);
                     }
+
+                    // Perbarui tombol di Aktivitas Terkini untuk pengajuan yang sama
+                    document.querySelectorAll('[data-activity-pending="' + id + '"]').forEach(el => {
+                        el.innerHTML = action === 'approve'
+                            ? '<span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 border border-green-200">Disetujui</span>'
+                            : '<span class="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">Ditolak</span>';
+                    });
                 } else {
-                    throw new Error(data.message || 'Terjadi kesalahan');
+                    throw new Error(data.error || data.message || 'Terjadi kesalahan');
                 }
             } catch (error) {
                 console.error('Error:', error);

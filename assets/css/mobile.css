@@ -1,0 +1,99 @@
+/* Tampilan HP: kartu dan tabel dipadatkan.
+   Dimuat setelah theme.css di semua halaman. Desktop tidak berubah. */
+
+img, canvas, video { max-width: 100%; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ---------- Tabel jadi kartu (di bawah 768px) ---------- */
+@media (max-width: 767px) {
+    table.table-stack,
+    table.table-stack tbody { display: block; width: 100%; }
+    table.table-stack thead { display: none; }
+
+    table.table-stack tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: .5rem .75rem;
+        padding: .75rem;
+        border-bottom: 1px solid #E2E8F0;
+    }
+
+    table.table-stack td {
+        display: block;
+        min-width: 0;
+        padding: 0 !important;
+        white-space: normal !important;
+        font-size: .8125rem;
+        overflow-wrap: anywhere;
+    }
+
+    /* Kolom yang disembunyikan di tabel (hidden md:table-cell) tetap tampil di kartu */
+    table.table-stack td.hidden { display: block !important; }
+
+    table.table-stack td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: .6875rem;
+        line-height: 1.2;
+        color: #64748B;
+        margin-bottom: .125rem;
+    }
+
+    table.table-stack td.td-title {
+        order: -1;
+        grid-column: 1 / -1;
+        font-weight: 600;
+        font-size: .875rem;
+    }
+    table.table-stack td.td-title::before,
+    table.table-stack td.td-actions::before { display: none; }
+
+    table.table-stack td.td-wide { grid-column: 1 / -1; }
+
+    table.table-stack td.td-actions {
+        grid-column: 1 / -1;
+        padding-top: .5rem !important;
+        border-top: 1px dashed #E2E8F0;
+    }
+    table.table-stack td.td-actions > div { justify-content: flex-end; }
+    table.table-stack td.td-actions a,
+    table.table-stack td.td-actions button { min-width: 2.25rem; min-height: 2.25rem; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* ---------- Kartu ringkasan lebih padat ---------- */
+@media (max-width: 767px) {
+    /* jumlah ganjil: kartu terakhir melebar penuh */
+    .stat-grid > :last-child:nth-child(odd),
+    .stat-grid-sm > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+    .stat-grid-sm > * { padding: .625rem .75rem !important; }
+    .stat-grid-sm .school-card-count { margin-top: .5rem; font-size: 1.5rem; }
+}
+
+@media (max-width: 639px) {
+    .stat-grid > [data-stat] { padding: .75rem; }
+    .stat-grid > [data-stat] .stat-value { font-size: 1.5rem; line-height: 1.75rem; }
+    .stat-grid > [data-stat] .stat-change { margin-top: .5rem; font-size: .6875rem; }
+    .stat-grid > [data-stat] [class*="bg-gradient-to-br"] { width: 2rem; height: 2rem; border-radius: .625rem; }
+    .stat-grid > [data-stat] [class*="bg-gradient-to-br"] i { font-size: .875rem; }
+    .stat-grid > [data-stat] p { font-size: .75rem; }
+
+    /* kartu umum */
+    .glass-effect.rounded-xl { border-radius: .75rem; }
+    h1 { line-height: 1.3; }
+
+    /* grafik lebih pendek */
+    .h-\[300px\] { height: 240px; }
+
+    /* input 16px supaya iOS tidak zoom otomatis */
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+
+    /* tombol dan tap area */
+    .filter-container { gap: .5rem; }
+
+    /* ringkasan angkatan */
+    .angkatan-summary > div { padding: .5rem .625rem; }
+    .angkatan-chips { margin-left: -.25rem; margin-right: -.25rem; padding-left: .25rem; padding-right: .25rem; }
+}
