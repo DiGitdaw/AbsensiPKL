@@ -747,18 +747,18 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                                     ? '../absensi/detail.php?id=' . (int)$b['absensi_id']
                                     : '../siswa/detail.php?id=' . (int)$b['siswa_id'];
                                 ?>
-                                <a href="<?= $link_detail ?>" class="flex items-center gap-3 py-2.5 px-1 hover:bg-blue-50 rounded-lg transition-colors">
+                                <a href="<?= $link_detail ?>" class="flex items-start gap-3 py-2.5 px-1 hover:bg-blue-50 rounded-lg transition-colors">
                                     <span class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold shrink-0">
                                         <?= htmlspecialchars(strtoupper(substr($b['nama_lengkap'], 0, 1))) ?>
                                     </span>
                                     <span class="min-w-0 flex-1">
-                                        <span class="block text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($b['nama_lengkap']) ?></span>
-                                        <span class="block text-xs text-gray-500 truncate">
+                                        <span class="block text-sm font-medium text-gray-900 leading-snug break-words"><?= htmlspecialchars($b['nama_lengkap']) ?></span>
+                                        <span class="block text-xs text-gray-500 leading-snug break-words">
                                             <?= htmlspecialchars($b['sekolah'] ?: 'Tanpa sekolah') ?>
                                             <?php if (!empty($b['kelas'])): ?>&middot; <?= htmlspecialchars($b['kelas']) ?><?php endif; ?>
                                         </span>
                                     </span>
-                                    <span class="text-right shrink-0">
+                                    <span class="text-right shrink-0 whitespace-nowrap">
                                         <?php if ($otomatis): ?>
                                             <span class="block text-xs font-semibold text-orange-600">Terlambat otomatis</span>
                                             <span class="block text-xs text-gray-500"><?= $b['jam_masuk'] ? date('H:i', strtotime($b['jam_masuk'])) : '-' ?> WIB</span>
@@ -767,7 +767,7 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                                             <span class="block text-xs text-gray-400">- WIB</span>
                                         <?php endif; ?>
                                     </span>
-                                    <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+                                    <i class="fas fa-chevron-right text-xs text-gray-400 mt-2 shrink-0"></i>
                                 </a>
                             <?php endforeach; ?>
                         </div>
