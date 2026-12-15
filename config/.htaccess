@@ -1,0 +1,9 @@
+# File konfigurasi tidak boleh diakses lewat browser.
+# PHP tetap bisa meng-include file ini dari sisi server.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

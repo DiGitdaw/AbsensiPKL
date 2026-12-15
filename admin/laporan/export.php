@@ -24,6 +24,236 @@ $siswa_id = $_GET['siswa_id'] ?? '';
 $status = $_GET['status'] ?? '';
 $format = $_GET['format'] ?? 'pdf'; // Default format is PDF
 
+// ---------------------------------------------------------------------------
+// Rekap per sekolah: nama siswa A-Z, tanggal hari pertama sampai terakhir.
+// Tombol terpisah, tidak mengubah export PDF detail yang sudah ada.
+// ---------------------------------------------------------------------------
+if ($format === 'rekap') {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date)) {
+        $start_date = date('Y-m-01');
+    }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date)) {
+        $end_date = date('Y-m-t');
+    }
+    if ($start_date > $end_date) {
+        [$start_date, $end_date] = [$end_date, $start_date];
+    }
+
+    // Daftar siswa sesuai filter, diurutkan per sekolah lalu nama A-Z.
+    $siswa_sql = "SELECT s.id, s.nama_lengkap, s.kelas, s.jurusan, s.sekolah
+                  FROM siswa s
+                  WHERE 1=1";
+    $siswa_params = [];
+
+    if ($kelas !== '') {
+        $siswa_sql .= " AND s.kelas = :kelas";
+        $siswa_params['kelas'] = $kelas;
+    }
+    if ($jurusan !== '') {
+        $siswa_sql .= " AND s.jurusan = :jurusan";
+        $siswa_params['jurusan'] = $jurusan;
+    }
+    if ($siswa_id !== '') {
+        $siswa_sql .= " AND s.id = :siswa_id";
+        $siswa_params['siswa_id'] = $siswa_id;
+    }
+
+    $siswa_sql .= " ORDER BY s.sekolah IS NULL, s.sekolah ASC, s.nama_lengkap ASC";
+    $siswa_stmt = $conn->prepare($siswa_sql);
+    $siswa_stmt->execute($siswa_params);
+    $daftar_siswa = $siswa_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Absensi dalam rentang tanggal, satu status per siswa per hari.
+    $absen_sql = "SELECT a.siswa_id, a.tanggal, a.status
+                  FROM absensi a
+                  JOIN siswa s ON s.id = a.siswa_id
+                  WHERE a.tanggal BETWEEN :start_date AND :end_date
+                    AND a.approval_status <> 'Rejected'";
+    $absen_params = [
+        'start_date' => $start_date,
+        'end_date' => $end_date,
+    ];
+
+    if ($kelas !== '') {
+        $absen_sql .= " AND s.kelas = :kelas";
+        $absen_params['kelas'] = $kelas;
+    }
+    if ($jurusan !== '') {
+        $absen_sql .= " AND s.jurusan = :jurusan";
+        $absen_params['jurusan'] = $jurusan;
+    }
+    if ($siswa_id !== '') {
+        $absen_sql .= " AND a.siswa_id = :siswa_id";
+        $absen_params['siswa_id'] = $siswa_id;
+    }
+
+    $absen_sql .= " ORDER BY a.id ASC";
+    $absen_stmt = $conn->prepare($absen_sql);
+    $absen_stmt->execute($absen_params);
+
+    $peta_absen = [];
+    foreach ($absen_stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $sid = (int)$row['siswa_id'];
+        if (!isset($peta_absen[$sid][$row['tanggal']])) {
+            $peta_absen[$sid][$row['tanggal']] = $row['status'];
+        }
+    }
+
+    // Kelompokkan siswa per sekolah (tanpa sekolah di akhir).
+    $per_sekolah = [];
+    foreach ($daftar_siswa as $s) {
+        $sekolah = trim((string)($s['sekolah'] ?? ''));
+        $kunci = $sekolah === '' ? '__tanpa__' : $sekolah;
+        if (!isset($per_sekolah[$kunci])) {
+            $per_sekolah[$kunci] = ['nama' => $sekolah === '' ? 'Tanpa Sekolah' : $sekolah, 'siswa' => []];
+        }
+        $per_sekolah[$kunci]['siswa'][] = $s;
+    }
+
+    // Daftar tanggal, dipecah maksimal 31 kolom per tabel.
+    $tanggal_semua = [];
+    $kursor = strtotime($start_date);
+    $akhir = strtotime($end_date);
+    while ($kursor !== false && $kursor <= $akhir && count($tanggal_semua) < 800) {
+        $tanggal_semua[] = date('Y-m-d', $kursor);
+        $kursor = strtotime('+1 day', $kursor);
+    }
+    $potongan_tanggal = array_chunk($tanggal_semua, 31);
+
+    $kode_status = ['Hadir' => 'H', 'Terlambat' => 'T', 'Sakit' => 'S', 'Izin' => 'I', 'Alpha' => 'A'];
+    $warna_status = [
+        'Hadir' => '#DCFCE7',
+        'Terlambat' => '#FFEDD5',
+        'Sakit' => '#FEF9C3',
+        'Izin' => '#DBEAFE',
+        'Alpha' => '#FEE2E2',
+    ];
+
+    $esc = function ($text) {
+        return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+    };
+
+    $html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">'
+        . '<style>'
+        . '@page { size: A4 landscape; margin: 10mm; }'
+        . 'body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111827; }'
+        . 'h1 { font-size: 15px; margin: 0 0 2px; }'
+        . 'h2 { font-size: 11px; margin: 14px 0 2px; padding: 4px 6px; background: #EFF6FF; border-left: 3px solid #2E77BC; }'
+        . '.sub { font-size: 8.5px; color: #4B5563; margin: 0 0 6px; }'
+        . '.sekolah-info { font-size: 8px; color: #4B5563; margin: 0 0 4px; }'
+        . 'table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }'
+        . 'th, td { border: 0.4px solid #94A3B8; padding: 1.5px 2px; text-align: center; }'
+        . 'thead th { background: #E5E7EB; font-size: 7px; }'
+        . 'th.nama, td.nama { text-align: left; }'
+        . 'td.nama { font-size: 7.5px; }'
+        . 'td.tanggal { font-size: 6.5px; }'
+        . 'td.total { font-size: 7px; font-weight: bold; }'
+        . '.legend { font-size: 7.5px; color: #4B5563; margin: 4px 0 0; }'
+        . '.empty { font-size: 10px; color: #6B7280; padding: 20px 0; }'
+        . '.page-break { page-break-before: always; }'
+        . '</style></head><body>';
+
+    $html .= '<h1>Rekap Absensi per Sekolah</h1>';
+    $html .= '<p class="sub">Periode: ' . $esc(date('d/m/Y', strtotime($start_date))) . ' - ' . $esc(date('d/m/Y', strtotime($end_date))) . '</p>';
+    if ($kelas !== '') {
+        $html .= '<p class="sub">Kelas: ' . $esc($kelas) . '</p>';
+    }
+    if ($jurusan !== '') {
+        $html .= '<p class="sub">Jurusan: ' . $esc(jurusan_display($jurusan)) . '</p>';
+    }
+    $html .= '<p class="legend">Kode: H = Hadir, T = Terlambat (termasuk otomatis), S = Sakit, I = Izin, A = Alpha, - = belum ada data.</p>';
+
+    if (count($per_sekolah) === 0) {
+        $html .= '<p class="empty">Tidak ada siswa yang cocok dengan filter.</p>';
+    }
+
+    $halaman = 0;
+    foreach ($per_sekolah as $grup) {
+        $jumlah_siswa = count($grup['siswa']);
+
+        // Total status per sekolah untuk seluruh periode.
+        $total_sekolah = ['Hadir' => 0, 'Terlambat' => 0, 'Sakit' => 0, 'Izin' => 0, 'Alpha' => 0];
+        foreach ($grup['siswa'] as $s) {
+            foreach (($peta_absen[(int)$s['id']] ?? []) as $st) {
+                if (isset($total_sekolah[$st])) {
+                    $total_sekolah[$st]++;
+                }
+            }
+        }
+
+        foreach ($potongan_tanggal as $index_potong => $tanggal) {
+            $html .= '<div' . ($halaman > 0 ? ' class="page-break"' : '') . '>';
+            $html .= '<h2>' . $esc($grup['nama']) . '</h2>';
+            $html .= '<p class="sekolah-info">' . $jumlah_siswa . ' siswa &middot; Total periode: H=' . $total_sekolah['Hadir']
+                . ', T=' . $total_sekolah['Terlambat'] . ', S=' . $total_sekolah['Sakit']
+                . ', I=' . $total_sekolah['Izin'] . ', A=' . $total_sekolah['Alpha'];
+            if (count($potongan_tanggal) > 1) {
+                $html .= ' &middot; Bagian ' . ($index_potong + 1) . ' dari ' . count($potongan_tanggal);
+            }
+            $html .= '</p>';
+
+            $html .= '<table><thead><tr>';
+            $html .= '<th style="width:5mm">No</th>';
+            $html .= '<th class="nama" style="width:48mm">Nama Siswa</th>';
+            foreach ($tanggal as $tgl) {
+                $html .= '<th>' . (int)date('j', strtotime($tgl)) . '<br><span style="font-size:5px">' . (int)date('n', strtotime($tgl)) . '</span></th>';
+            }
+            $html .= '<th style="width:5mm" title="Hadir">H</th>'
+                . '<th style="width:5mm" title="Terlambat">T</th>'
+                . '<th style="width:5mm" title="Sakit">S</th>'
+                . '<th style="width:5mm" title="Izin">I</th>'
+                . '<th style="width:5mm" title="Alpha">A</th>';
+            $html .= '</tr></thead><tbody>';
+
+            $nomor = 0;
+            foreach ($grup['siswa'] as $s) {
+                $nomor++;
+                $sid = (int)$s['id'];
+                $rekap_siswa = $peta_absen[$sid] ?? [];
+
+                $hitung = ['Hadir' => 0, 'Terlambat' => 0, 'Sakit' => 0, 'Izin' => 0, 'Alpha' => 0];
+                foreach ($rekap_siswa as $st) {
+                    if (isset($hitung[$st])) {
+                        $hitung[$st]++;
+                    }
+                }
+
+                $html .= '<tr>';
+                $html .= '<td>' . $nomor . '</td>';
+                $html .= '<td class="nama">' . $esc($s['nama_lengkap']) . '</td>';
+                foreach ($tanggal as $tgl) {
+                    $st = $rekap_siswa[$tgl] ?? '';
+                    $kode = $kode_status[$st] ?? '-';
+                    $bg = $warna_status[$st] ?? '';
+                    $html .= '<td class="tanggal"' . ($bg ? ' style="background:' . $bg . '"' : '') . '>' . $kode . '</td>';
+                }
+                $html .= '<td class="total">' . $hitung['Hadir'] . '</td>'
+                    . '<td class="total">' . $hitung['Terlambat'] . '</td>'
+                    . '<td class="total">' . $hitung['Sakit'] . '</td>'
+                    . '<td class="total">' . $hitung['Izin'] . '</td>'
+                    . '<td class="total">' . $hitung['Alpha'] . '</td>';
+                $html .= '</tr>';
+            }
+
+            $html .= '</tbody></table>';
+            $html .= '<p class="legend">Angka H/T/S/I/A di kanan adalah jumlah seluruh periode, bukan hanya kolom tanggal di tabel ini.</p>';
+            $html .= '</div>';
+            $halaman++;
+        }
+    }
+
+    $html .= '</body></html>';
+
+    $options = new Options();
+    $options->set('isRemoteEnabled', false);
+    $dompdf = new Dompdf($options);
+    $dompdf->loadHtml($html);
+    $dompdf->setPaper('A4', 'landscape');
+    $dompdf->render();
+    $dompdf->stream('rekap-absensi-' . $start_date . '-sd-' . $end_date . '.pdf', ['Attachment' => true]);
+    exit();
+}
+
 // Base query for fetching attendance data
 $sql = "SELECT a.id, a.tanggal, a.jam_masuk, a.status, a.keterangan, a.approval_status, 
          s.nama_lengkap, s.no_hp, s.kelas, s.jurusan

@@ -1,5 +1,22 @@
 <?php
-session_start();
+// Sesi: cookie hanya untuk HTTP, tidak bisa dibaca JavaScript, dan tidak ikut terkirim dari situs lain.
+if (session_status() === PHP_SESSION_NONE) {
+    $pakai_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['SERVER_PORT'] ?? '') === '443')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.cookie_httponly', '1');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $pakai_https,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
 
 // Database configuration (default untuk Laragon / lokal)
 $db_host = 'localhost';
@@ -130,6 +147,161 @@ function set_pengaturan($conn, $kunci, $nilai)
         'kunci' => $kunci,
         'nilai' => $nilai !== '' ? $nilai : null
     ]);
+}
+
+// ---------------------------------------------------------------------------
+// Jadwal absensi harian + penanda terlambat otomatis
+// Batas absen jam 08:00 dengan toleransi 10 menit (default).
+// Lewat dari batas + toleransi, siswa yang belum absen langsung dicatat
+// sebagai Terlambat supaya muncul di data admin tanpa menunggu siswa.
+// ---------------------------------------------------------------------------
+
+const ABSENSI_AUTO_PREFIX = 'Otomatis terlambat';
+
+// Batas jam masuk, toleransi, dan waktu cutoff (batas + toleransi) untuk hari ini.
+function jam_absensi_config($conn)
+{
+    $batas = (string)get_pengaturan($conn, 'jam_absen_batas', '08:00');
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $batas)) {
+        $batas = '08:00';
+    }
+
+    $toleransi = (int)get_pengaturan($conn, 'jam_absen_toleransi', '10');
+    if ($toleransi < 0 || $toleransi > 120) {
+        $toleransi = 10;
+    }
+
+    $cutoff_ts = strtotime(date('Y-m-d') . ' ' . $batas) + ($toleransi * 60);
+
+    return [
+        'batas' => $batas,
+        'toleransi' => $toleransi,
+        'cutoff' => date('H:i', $cutoff_ts),
+        'cutoff_detik' => date('H:i:s', $cutoff_ts),
+        'lewat' => time() > $cutoff_ts,
+    ];
+}
+
+// Sudah lewat batas absen (batas + toleransi) atau belum.
+function absensi_lewat_batas($conn)
+{
+    $config = jam_absensi_config($conn);
+    return $config['lewat'];
+}
+
+// Baris absensi buatan sistem (bukan kiriman siswa).
+function absensi_is_otomatis($row)
+{
+    if (!is_array($row) || ($row['status'] ?? '') !== 'Terlambat') {
+        return false;
+    }
+
+    return strpos((string)($row['keterangan'] ?? ''), ABSENSI_AUTO_PREFIX) === 0;
+}
+
+// Tandai semua peserta PKL yang belum absen hari ini sebagai Terlambat.
+// Dijalankan sekali per hari supaya baris yang sengaja dihapus admin tidak dibuat ulang.
+function pastikan_terlambat_otomatis($conn, $tanggal = null)
+{
+    $tanggal = $tanggal ?: date('Y-m-d');
+
+    // Minggu bukan hari PKL.
+    if (date('N', strtotime($tanggal)) >= 7) {
+        return 0;
+    }
+
+    $config = jam_absensi_config($conn);
+    if ($tanggal === date('Y-m-d') && !$config['lewat']) {
+        return 0;
+    }
+
+    if (get_pengaturan($conn, 'auto_terlambat_terakhir', '') === $tanggal) {
+        return 0;
+    }
+
+    $sql = "INSERT INTO absensi (siswa_id, tanggal, jam_masuk, status, keterangan, approval_status, created_at)
+            SELECT s.id, :tanggal, :jam, 'Terlambat', :keterangan, 'Approved', NOW()
+            FROM siswa s
+            WHERE s.pkl_mulai IS NOT NULL
+              AND s.pkl_mulai <= :tanggal_mulai
+              AND (s.pkl_selesai IS NULL OR s.pkl_selesai >= :tanggal_selesai)
+              AND NOT EXISTS (
+                  SELECT 1 FROM absensi a
+                  WHERE a.siswa_id = s.id
+                    AND a.tanggal = :tanggal_cek
+                    AND a.approval_status <> 'Rejected'
+              )";
+
+    try {
+        // INSERT ... SELECT di MySQL bisa melaporkan rowCount 0, jadi hitung selisih baris otomatis.
+        $hitung = $conn->prepare("SELECT COUNT(*) FROM absensi WHERE tanggal = :tanggal AND keterangan LIKE :prefix");
+        $hitung->execute(['tanggal' => $tanggal, 'prefix' => ABSENSI_AUTO_PREFIX . '%']);
+        $sebelum = (int)$hitung->fetchColumn();
+
+        $stmt = $conn->prepare($sql);
+        $stmt->execute([
+            'tanggal' => $tanggal,
+            'jam' => $config['cutoff_detik'],
+            'keterangan' => ABSENSI_AUTO_PREFIX . ' (belum absen sampai ' . $config['cutoff'] . ' WIB)',
+            'tanggal_mulai' => $tanggal,
+            'tanggal_selesai' => $tanggal,
+            'tanggal_cek' => $tanggal,
+        ]);
+
+        $hitung->execute(['tanggal' => $tanggal, 'prefix' => ABSENSI_AUTO_PREFIX . '%']);
+        $jumlah = max(0, (int)$hitung->fetchColumn() - $sebelum);
+
+        if ($jumlah > 0) {
+            try {
+                log_activity(
+                    'admin',
+                    (int)($_SESSION['admin_id'] ?? 0),
+                    'absensi',
+                    "Sistem menandai {$jumlah} siswa Terlambat otomatis pada " . date('d/m/Y', strtotime($tanggal)),
+                    $conn
+                );
+            } catch (PDOException $e) {
+                // Log gagal tidak boleh membatalkan penandaan yang sudah tersimpan.
+            }
+        }
+
+        set_pengaturan($conn, 'auto_terlambat_terakhir', $tanggal);
+
+        return $jumlah;
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
+// Peserta PKL yang belum punya absensi sah pada tanggal tertentu.
+function siswa_belum_absen($conn, $tanggal = null)
+{
+    $tanggal = $tanggal ?: date('Y-m-d');
+
+    $sql = "SELECT s.id, s.nama_lengkap, s.kelas, s.jurusan, s.sekolah, s.no_hp
+            FROM siswa s
+            WHERE s.pkl_mulai IS NOT NULL
+              AND s.pkl_mulai <= :tanggal_mulai
+              AND (s.pkl_selesai IS NULL OR s.pkl_selesai >= :tanggal_selesai)
+              AND NOT EXISTS (
+                  SELECT 1 FROM absensi a
+                  WHERE a.siswa_id = s.id
+                    AND a.tanggal = :tanggal_cek
+                    AND a.approval_status <> 'Rejected'
+              )
+            ORDER BY s.sekolah IS NULL, s.sekolah, s.nama_lengkap";
+
+    try {
+        $stmt = $conn->prepare($sql);
+        $stmt->execute([
+            'tanggal_mulai' => $tanggal,
+            'tanggal_selesai' => $tanggal,
+            'tanggal_cek' => $tanggal,
+        ]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
 }
 
 // Saran kelas: dipisah per jenis, digabung dengan nilai yang sudah dipakai.

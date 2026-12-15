@@ -9,7 +9,8 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 ### Pembimbing (admin)
 
 - Login dengan nama/username dan password. Nama diingat selama 30 hari, sehingga login berikutnya cukup mengisi password.
-- Dashboard dengan ringkasan kehadiran, grafik, dan kartu **Jadwal PKL** untuk angkatan aktif.
+- Dashboard dengan ringkasan kehadiran, grafik, kartu **Jadwal PKL** untuk angkatan aktif, dan kartu **Belum Hadir Hari Ini** berisi nama peserta yang belum absen setelah batas jam absen.
+- **Jadwal absensi harian** bisa diatur dari dashboard: batas jam masuk (default 08:00) dan toleransi (default 10 menit). Lewat dari batas + toleransi, peserta yang belum absen otomatis dicatat `Terlambat` dan langsung muncul di data absensi.
 - Kartu per sekolah menampilkan jumlah hadir/total peserta, jumlah laki-laki/perempuan, dan jumlah pengajuan yang menunggu persetujuan. Maksimal tiga kartu ditampilkan, sisanya lewat tombol "Lihat semua sekolah". Kartu yang punya pengajuan Pending menyediakan tombol "Tinjau & setujui".
 - Manajemen data peserta: tambah satuan atau **tambah massal per sekolah** dengan satu password kelompok. Nama sekolah, kelas, jurusan, dan tanggal PKL diingat dari input terakhir.
 - **Angkatan PKL** di Data Siswa: peserta dikelompokkan dari tanggal PKL, dengan navigasi angkatan, chip pilih angkatan, dan ringkasan jumlah peserta, sekolah, laki-laki/perempuan, serta persentase kehadiran. Halaman default menampilkan angkatan terbaru; pilih "Semua angkatan" untuk melihat seluruh peserta. Data angkatan lama tetap tersimpan.
@@ -17,7 +18,7 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 - Tanggal mulai dan selesai PKL bisa diubah untuk kebutuhan reschedule. Perubahan hanya berlaku untuk angkatan aktif; angkatan sebelumnya tidak ikut berubah.
 - Filter sekolah, jenis peserta, kelas, dan jurusan pada halaman Absensi, Data Siswa, dan Laporan.
 - Persetujuan atau penolakan pengajuan absensi beserta bukti foto, satu per satu atau massal (maksimal 200 pengajuan sekaligus). Pengajuan Pending juga bisa diproses langsung dari Aktivitas Terkini di dashboard.
-- Ekspor laporan ke PDF dan Excel.
+- Ekspor laporan ke PDF dan Excel. Tombol **Rekap Sekolah** membuat PDF terpisah berisi tabel per sekolah, nama peserta A-Z, dan kolom tanggal dari hari pertama sampai terakhir pada rentang filter (dipecah maksimal 31 hari per tabel, kertas A4 landscape).
 - Profil pembimbing memakai nomor HP sebagai kontak, yang juga tampil di halaman pembimbing portal siswa.
 - Log aktivitas seluruh tindakan pengguna.
 
@@ -25,6 +26,8 @@ Tema antarmuka memakai palet biru `#2E77BC`, emas, dan navy `#1F2A44` dengan lat
 
 - Login memakai nama lengkap atau nomor HP dan password yang diberikan pembimbing. Nama tidak peduli spasi dan huruf besar.
 - Mengajukan absensi dengan keterangan dan bukti foto.
+- Kehadiran setelah batas jam absen + toleransi (default 08:10 WIB) otomatis dicatat sebagai **Terlambat**. Peserta masih bisa mengirim absensi; jam, foto, dan keterangannya lalu masuk sebagai pengajuan yang menunggu persetujuan.
+- Jika sampai batas tersebut belum absen, peserta sudah tercatat `Terlambat` oleh sistem dan tinggal melengkapi bukti kehadirannya.
 - Absensi "Hadir" memakai kamera langsung bila aplikasi dibuka lewat HTTPS atau `localhost`. Pada koneksi HTTP biasa (misalnya `http://192.168.x.x` di jaringan lokal), browser memblokir kamera langsung, sehingga foto diambil lewat tombol **Buka Kamera / Pilih Foto** dan otomatis dikecilkan sebelum dikirim.
 - Melihat riwayat absensi dan status persetujuannya.
 - Mengubah nama, foto profil, dan password sendiri. Password kelompok bisa diganti setelah akun pertama dipakai.
@@ -82,6 +85,7 @@ Panduan deploy gratis ke InfinityFree (dari daftar akun sampai tes kamera dan ex
 ## Akun awal
 
 - Admin: username `admin`, password `admin123`, nama `Administrator`, nomor HP `081234567890`.
+- Admin tambahan dari migrasi `2026-12-15_admin_fajar_rika.sql`: `fajar` (Pak Fajar) dan `rika` (Bu Rika). Password sementara tercatat di [`docs/SECURITY.md`](docs/SECURITY.md), wajib diganti setelah login pertama.
 - Ganti password admin setelah login pertama lewat halaman Profil.
 - Akun peserta dibuat oleh pembimbing lewat menu Data Siswa → Tambah Siswa. Tidak ada akun siswa bawaan.
 

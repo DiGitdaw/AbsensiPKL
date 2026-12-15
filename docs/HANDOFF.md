@@ -119,3 +119,26 @@ Sudah diuji: override `database.local.php` terbaca dan query tetap jalan; tanpa 
 - LICENSE tidak diubah: atribusi `Muhammad Faiz Hidayat` dan `Digitdaw` tetap ada.
 
 Sudah diuji di browser lokal: login admin, dashboard (grafik tetap jalan), Data Siswa, dan Laporan tanpa error JS baru dan tanpa teks credit. Semua PHP lolos `php -l`.
+
+## Update 15 Des 2026 (batas jam absen, akun admin, rekap PDF)
+
+Selesai:
+- **Batas absen 08:00 + toleransi 10 menit.** Helper baru di `config/database.php`: `jam_absensi_config()`, `absensi_lewat_batas()`, `absensi_is_otomatis()`, `pastikan_terlambat_otomatis()`, `siswa_belum_absen()`. Konstanta penanda `ABSENSI_AUTO_PREFIX` = `Otomatis terlambat`.
+- Setelah cutoff (default 08:10), peserta PKL yang belum punya absensi sah langsung dibuatkan baris `Terlambat`, `approval_status = 'Approved'`, `jam_masuk` = jam cutoff, keterangan berawalan `Otomatis terlambat ...`. Penandaan berjalan sekali per hari (`pengaturan.auto_terlambat_terakhir`), Minggu dilewati.
+- Dashboard admin: form **Jadwal Absensi Harian** (`pengaturan.jam_absen_batas`, `jam_absen_toleransi`) dan kartu **Belum Hadir Hari Ini** (nama, sekolah, kelas, jam, status, klik ke detail absensi/siswa).
+- Dashboard siswa: info cutoff, notis "tercatat Terlambat otomatis", dan form untuk melengkapi baris otomatis. Status Hadir setelah cutoff disimpan sebagai `Terlambat`; kamera tetap wajib untuk kehadiran.
+- Export `format=rekap`: PDF A4 landscape per sekolah, nama A-Z, kolom tanggal dari `start_date` sampai `end_date`, maksimal 31 tanggal per tabel, total H/T/S/I/A per siswa dan per sekolah. Tombol **Rekap Sekolah** ada di header Laporan dan tombol floating HP. PDF/Excel detail tidak berubah.
+- Akun admin baru: `fajar` (Pak Fajar) dan `rika` (Bu Rika) lewat `database/migrations/2026-12-15_admin_fajar_rika.sql`. Password sementara ada di `docs/SECURITY.md` dan wajib diganti.
+- Hardening: `config/.htaccess` menolak akses browser, cookie sesi `HttpOnly` + `SameSite=Lax` + `Secure` otomatis di HTTPS + `use_strict_mode`, serta catatan lengkap di `docs/SECURITY.md` (termasuk batas jujur: akses phpMyAdmin/hosting tetap bisa mengubah data).
+
+Sudah diuji 15 Des 2026:
+- Semua 30 file PHP lolos `php -l`.
+- `pastikan_terlambat_otomatis()`: insert pertama 1 baris, pemanggilan kedua 0 baris (marker harian), kolom jam/status/approval/keterangan sesuai; data uji dihapus lagi.
+- Render dashboard admin, dashboard siswa, dan Laporan di CLI tanpa warning/fatal. Kartu "Belum Hadir" menampilkan baris "Terlambat otomatis"; dashboard siswa menampilkan notis otomatis + form.
+- Kirim Hadir setelah cutoff pada baris otomatis: baris ter-update menjadi `Terlambat`, `Pending`, jam masuk terisi, foto bukti tersimpan. Data dan file uji dihapus lagi.
+- Export rekap menghasilkan PDF `%PDF-1.7`, 2 halaman untuk periode 34 hari (1 sekolah, 1 siswa); file uji dihapus.
+- Login admin baru belum dicoba lewat browser (hash dibuat dengan `password_hash`, dicocokkan lewat `password_cocok()`).
+
+Catatan:
+- Rekap mengikuti rentang tanggal di filter Laporan. Untuk satu periode PKL penuh, isi filter dari tanggal mulai sampai selesai.
+- Baris otomatis yang dihapus admin tidak dibuat ulang pada hari yang sama. Hari libur selain Minggu belum diotomatiskan.

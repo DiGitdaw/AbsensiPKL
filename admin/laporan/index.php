@@ -556,6 +556,11 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
                         <p class="text-gray-700 text-sm md:text-base">Statistik dan rekapitulasi data kehadiran siswa</p>
                     </div>
                     <div class="flex gap-3">
+                        <a href="export.php?format=rekap<?= isset($_SERVER['QUERY_STRING']) ? '&' . $_SERVER['QUERY_STRING'] : '' ?>"
+                            class="px-3 py-2 sm:px-4 sm:py-2 bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors"
+                            title="Rekap per sekolah, nama siswa A-Z, tanggal hari pertama sampai terakhir">
+                            <i class="fas fa-table"></i> <span class="hidden sm:inline">Rekap Sekolah</span>
+                        </a>
                         <a href="export.php?format=pdf<?= isset($_SERVER['QUERY_STRING']) ? '&' . $_SERVER['QUERY_STRING'] : '' ?>"
                             class="px-3 py-2 sm:px-4 sm:py-2 bg-red-600 hover:bg-red-700 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors">
                             <i class="fas fa-file-pdf"></i> <span class="hidden sm:inline">Export PDF</span>
@@ -930,6 +935,10 @@ $detail_records = $detail_stmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <!-- Mobile action buttons - Fixed at bottom -->
                 <div class="fixed bottom-4 right-4 lg:hidden flex flex-col gap-2">
+                    <a href="export.php?format=rekap<?= isset($_SERVER['QUERY_STRING']) ? '&' . $_SERVER['QUERY_STRING'] : '' ?>"
+                        class="flex items-center justify-center w-12 h-12 bg-blue-600 hover:bg-blue-700 rounded-full shadow-lg transition-colors">
+                        <i class="fas fa-table text-lg"></i>
+                    </a>
                     <a href="export.php?format=excel<?= isset($_SERVER['QUERY_STRING']) ? '&' . $_SERVER['QUERY_STRING'] : '' ?>"
                         class="flex items-center justify-center w-12 h-12 bg-green-600 hover:bg-green-700 rounded-full shadow-lg transition-colors">
                         <i class="fas fa-file-excel text-lg"></i>

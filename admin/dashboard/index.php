@@ -45,6 +45,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_jadwal'])) {
 
 // Get today's statistics - ADD APPROVAL STATUS FILTER
 $today = date('Y-m-d');
+
+// Jadwal absensi: lewat batas + toleransi, siswa yang belum absen dicatat Terlambat.
+$jam_absensi = jam_absensi_config($conn);
+pastikan_terlambat_otomatis($conn, $today);
+$jam_absensi_pesan = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_jam_absensi'])) {
+    $batas_baru = trim($_POST['jam_absen_batas'] ?? '');
+    $toleransi_baru = (int)($_POST['jam_absen_toleransi'] ?? 10);
+
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $batas_baru)) {
+        $jam_absensi_pesan = 'Jam batas tidak valid. Gunakan format HH:MM, misalnya 08:00.';
+    } elseif ($toleransi_baru < 0 || $toleransi_baru > 120) {
+        $jam_absensi_pesan = 'Toleransi harus antara 0 sampai 120 menit.';
+    } else {
+        set_pengaturan($conn, 'jam_absen_batas', $batas_baru);
+        set_pengaturan($conn, 'jam_absen_toleransi', (string)$toleransi_baru);
+        $jam_absensi_pesan = 'Jadwal absensi disimpan.';
+        $jam_absensi = jam_absensi_config($conn);
+    }
+}
+
+// Peserta PKL yang belum tercatat hadir hari ini (belum absen atau baru ditandai otomatis).
+$sql = "SELECT s.id AS siswa_id, s.nama_lengkap, s.sekolah, s.kelas, s.jurusan,
+               a.id AS absensi_id, a.jam_masuk, a.status, a.keterangan
+        FROM siswa s
+        LEFT JOIN absensi a
+               ON a.siswa_id = s.id
+              AND a.tanggal = :tanggal_join
+              AND a.approval_status <> 'Rejected'
+        WHERE s.pkl_mulai IS NOT NULL
+          AND s.pkl_mulai <= :tanggal_mulai
+          AND (s.pkl_selesai IS NULL OR s.pkl_selesai >= :tanggal_selesai)
+          AND (a.id IS NULL OR a.keterangan LIKE :auto_prefix)
+        ORDER BY s.sekolah IS NULL, s.sekolah, s.nama_lengkap";
+$stmt = $conn->prepare($sql);
+$stmt->execute([
+    'tanggal_join' => $today,
+    'tanggal_mulai' => $today,
+    'tanggal_selesai' => $today,
+    'auto_prefix' => ABSENSI_AUTO_PREFIX . '%',
+]);
+$belum_hadir = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $yesterday = date('Y-m-d', strtotime('-1 day'));
 
 $stats = [
@@ -642,6 +685,93 @@ $total_students = $conn->query($sql)->fetch(PDO::FETCH_ASSOC)['total'];
                             Perubahan diterapkan ke semua siswa, termasuk reschedule dari sekolah.
                         <?php endif; ?>
                     </p>
+                </div>
+
+                <!-- Jadwal Absensi Harian -->
+                <div class="glass-effect rounded-xl p-4 md:p-6 mb-6">
+                    <h3 class="text-lg font-semibold mb-1 md:mb-2">Jadwal Absensi Harian</h3>
+                    <p class="text-xs text-gray-500 mb-3 md:mb-4">
+                        Batas absen Hadir jam <span class="font-medium text-gray-700"><?= htmlspecialchars($jam_absensi['cutoff']) ?> WIB</span>
+                        (jam <?= htmlspecialchars($jam_absensi['batas']) ?> + toleransi <?= (int)$jam_absensi['toleransi'] ?> menit).
+                        Lewat dari itu, siswa yang belum absen langsung dicatat <span class="font-medium text-orange-600">Terlambat</span>.
+                    </p>
+                    <?php if ($jam_absensi_pesan): ?>
+                        <p class="text-sm <?= strpos($jam_absensi_pesan, 'tidak valid') !== false || strpos($jam_absensi_pesan, 'harus') !== false ? 'text-red-700 bg-red-50 border-red-200' : 'text-green-700 bg-green-50 border-green-200' ?> border rounded-lg px-3 py-2 mb-4">
+                            <?= htmlspecialchars($jam_absensi_pesan) ?>
+                        </p>
+                    <?php endif; ?>
+                    <form method="POST" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                        <input type="hidden" name="simpan_jam_absensi" value="1">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1" for="jam_absen_batas">Batas Jam Absen</label>
+                            <input type="time" id="jam_absen_batas" name="jam_absen_batas" value="<?= htmlspecialchars($jam_absensi['batas']) ?>" required
+                                class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1" for="jam_absen_toleransi">Toleransi (menit)</label>
+                            <input type="number" id="jam_absen_toleransi" name="jam_absen_toleransi" value="<?= (int)$jam_absensi['toleransi'] ?>" min="0" max="120" required
+                                class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex sm:justify-end">
+                            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">
+                                <i class="fas fa-save mr-2"></i>Simpan Jadwal
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Belum Hadir Hari Ini -->
+                <div class="glass-effect rounded-xl p-4 md:p-6 mb-6">
+                    <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
+                        <h3 class="text-lg font-semibold">Belum Hadir Hari Ini</h3>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold <?= count($belum_hadir) > 0 ? 'bg-orange-100 text-orange-700 border border-orange-200' : 'bg-green-100 text-green-700 border border-green-200' ?>">
+                            <?= count($belum_hadir) ?> siswa
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-500 mb-3">
+                        Daftar siswa yang belum absen sampai batas <?= htmlspecialchars($jam_absensi['cutoff']) ?> WIB.
+                        Siswa di bawah ini otomatis muncul di data absensi dengan status Terlambat.
+                    </p>
+
+                    <?php if (count($belum_hadir) === 0): ?>
+                        <div class="p-4 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm flex items-center">
+                            <i class="fas fa-check-circle mr-2"></i>
+                            Semua peserta PKL sudah absen atau sudah tercatat hari ini.
+                        </div>
+                    <?php else: ?>
+                        <div class="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                            <?php foreach ($belum_hadir as $b): ?>
+                                <?php
+                                $otomatis = $b['absensi_id'] !== null;
+                                $link_detail = $otomatis
+                                    ? '../absensi/detail.php?id=' . (int)$b['absensi_id']
+                                    : '../siswa/detail.php?id=' . (int)$b['siswa_id'];
+                                ?>
+                                <a href="<?= $link_detail ?>" class="flex items-center gap-3 py-2.5 px-1 hover:bg-blue-50 rounded-lg transition-colors">
+                                    <span class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold shrink-0">
+                                        <?= htmlspecialchars(strtoupper(substr($b['nama_lengkap'], 0, 1))) ?>
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($b['nama_lengkap']) ?></span>
+                                        <span class="block text-xs text-gray-500 truncate">
+                                            <?= htmlspecialchars($b['sekolah'] ?: 'Tanpa sekolah') ?>
+                                            <?php if (!empty($b['kelas'])): ?>&middot; <?= htmlspecialchars($b['kelas']) ?><?php endif; ?>
+                                        </span>
+                                    </span>
+                                    <span class="text-right shrink-0">
+                                        <?php if ($otomatis): ?>
+                                            <span class="block text-xs font-semibold text-orange-600">Terlambat otomatis</span>
+                                            <span class="block text-xs text-gray-500"><?= $b['jam_masuk'] ? date('H:i', strtotime($b['jam_masuk'])) : '-' ?> WIB</span>
+                                        <?php else: ?>
+                                            <span class="block text-xs font-semibold text-gray-500">Belum absen</span>
+                                            <span class="block text-xs text-gray-400">- WIB</span>
+                                        <?php endif; ?>
+                                    </span>
+                                    <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Charts & Activities Grid - Now responsive -->

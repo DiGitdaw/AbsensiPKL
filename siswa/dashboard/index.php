@@ -10,6 +10,10 @@ if (!isset($_SESSION['siswa_id'])) {
 // Get student data
 $siswa_id = $_SESSION['siswa_id'];
 $today = date('Y-m-d');
+$jam_absensi = jam_absensi_config($conn);
+
+// Lewat batas absen: siswa yang belum absen langsung dicatat Terlambat oleh sistem.
+pastikan_terlambat_otomatis($conn, $today);
 
 // Get student attendance summary - ADD APPROVAL STATUS FILTER
 $sql = "SELECT 
@@ -32,6 +36,7 @@ $sql = "SELECT * FROM absensi
 $stmt = $conn->prepare($sql);
 $stmt->execute(['siswa_id' => $siswa_id, 'today' => $today]);
 $today_attendance = $stmt->fetch(PDO::FETCH_ASSOC);
+$today_is_auto = $today_attendance ? absensi_is_otomatis($today_attendance) : false;
 
 // Check if student has a rejected submission for today
 $sql = "SELECT * FROM absensi 
@@ -76,11 +81,24 @@ $submission_message = '';
 $submission_status = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_attendance'])) {
-    $status = $_POST['status'];
-    $keterangan = isset($_POST['keterangan']) ? $_POST['keterangan'] : '';
+    $status = $_POST['status'] ?? '';
+    $keterangan = isset($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
 
-    // Check if attendance already submitted (exclude rejected ones)
-    if ($today_attendance) {
+    if (!in_array($status, ['Hadir', 'Sakit', 'Izin'], true)) {
+        $status = 'Hadir';
+    }
+
+    // Status yang dikirim siswa, dipakai untuk urusan kamera dan jam masuk.
+    $status_dikirim = $status;
+
+    // Setelah batas + toleransi, kehadiran dicatat sebagai Terlambat.
+    if ($status === 'Hadir' && $jam_absensi['lewat']) {
+        $status = 'Terlambat';
+    }
+
+    // Check if attendance already submitted (exclude rejected ones).
+    // Baris "Otomatis terlambat" boleh dilengkapi siswa, bukan dianggap dobel.
+    if ($today_attendance && !$today_is_auto) {
         $submission_status = 'error';
         $submission_message = 'Anda sudah melakukan absensi hari ini.';
     } else {
@@ -128,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_attendance']))
                 $approval_status = 'Pending';
 
                 // Set jam_masuk only for Hadir status
-                if ($status === 'Hadir') {
+                if ($status_dikirim === 'Hadir') {
                     $jam_masuk = date('H:i:s');
 
                     // For Hadir status, ensure camera image was captured
@@ -180,19 +198,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_attendance']))
                     // ...existing file upload code...
                 }
 
-                // Insert the attendance record
-                $sql = "INSERT INTO absensi (siswa_id, tanggal, jam_masuk, status, keterangan, bukti_foto, approval_status, created_at)
-                        VALUES (:siswa_id, :tanggal, :jam_masuk, :status, :keterangan, :bukti_foto, :approval_status, NOW())";
-                $stmt = $conn->prepare($sql);
-                $stmt->execute([
-                    'siswa_id' => $siswa_id,
-                    'tanggal' => $today,
-                    'jam_masuk' => $jam_masuk,
-                    'status' => $status,
-                    'keterangan' => $keterangan,
-                    'bukti_foto' => $bukti_foto,
-                    'approval_status' => $approval_status
-                ]);
+                if ($status === 'Terlambat' && $keterangan === '') {
+                    $keterangan = 'Hadir lewat batas ' . $jam_absensi['cutoff'] . ' WIB';
+                }
+
+                if ($today_is_auto) {
+                    // Lengkapi baris otomatis: jam, foto, dan keterangan siswa yang sebenarnya.
+                    $sql = "UPDATE absensi
+                            SET jam_masuk = :jam_masuk, status = :status, keterangan = :keterangan,
+                                bukti_foto = COALESCE(NULLIF(:bukti_foto, ''), bukti_foto),
+                                approval_status = :approval_status
+                            WHERE id = :id AND siswa_id = :siswa_id";
+                    $stmt = $conn->prepare($sql);
+                    $stmt->execute([
+                        'id' => $today_attendance['id'],
+                        'siswa_id' => $siswa_id,
+                        'jam_masuk' => $jam_masuk,
+                        'status' => $status,
+                        'keterangan' => $keterangan,
+                        'bukti_foto' => $bukti_foto,
+                        'approval_status' => $approval_status
+                    ]);
+                } else {
+                    // Insert the attendance record
+                    $sql = "INSERT INTO absensi (siswa_id, tanggal, jam_masuk, status, keterangan, bukti_foto, approval_status, created_at)
+                            VALUES (:siswa_id, :tanggal, :jam_masuk, :status, :keterangan, :bukti_foto, :approval_status, NOW())";
+                    $stmt = $conn->prepare($sql);
+                    $stmt->execute([
+                        'siswa_id' => $siswa_id,
+                        'tanggal' => $today,
+                        'jam_masuk' => $jam_masuk,
+                        'status' => $status,
+                        'keterangan' => $keterangan,
+                        'bukti_foto' => $bukti_foto,
+                        'approval_status' => $approval_status
+                    ]);
+                }
 
                 // Add activity log
                 $log_sql = "INSERT INTO activity_log (user_type, user_id, activity_type, description)
@@ -206,7 +247,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_attendance']))
                 $conn->commit();
 
                 $submission_status = 'success';
-                $submission_message = 'Absensi berhasil dikirim dan menunggu persetujuan.';
+                if ($today_is_auto) {
+                    $submission_message = 'Absensi berhasil dilengkapi dan menunggu persetujuan.';
+                } elseif ($status === 'Terlambat') {
+                    $submission_message = 'Absensi tercatat Terlambat dan menunggu persetujuan.';
+                } else {
+                    $submission_message = 'Absensi berhasil dikirim dan menunggu persetujuan.';
+                }
 
                 // Refresh the page to show the updated attendance
                 header("Location: index.php?status=success&message=" . urlencode($submission_message));
@@ -542,7 +589,7 @@ foreach ($attendance_stats as $stat) {
                             Absensi Hari Ini
                         </h3>
 
-                        <?php if ($today_attendance): ?>
+                        <?php if ($today_attendance && !$today_is_auto): ?>
                             <!-- Already submitted attendance -->
                             <div class="p-3 lg:p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <div class="flex flex-col sm:flex-row justify-between items-start gap-3">
@@ -755,6 +802,26 @@ foreach ($attendance_stats as $stat) {
                             </form>
                         <?php else: ?>
                             <!-- Attendance submission form -->
+                            <?php if ($today_is_auto): ?>
+                                <div class="p-3 lg:p-4 border border-orange-300 rounded-lg bg-orange-50 mb-4">
+                                    <div class="flex items-start text-orange-600">
+                                        <i class="fas fa-clock text-xl mr-3 mt-0.5"></i>
+                                        <div>
+                                            <p class="font-medium">Anda tercatat Terlambat otomatis</p>
+                                            <p class="text-xs mt-1 text-gray-700">
+                                                Belum ada absensi sampai batas <?= htmlspecialchars($jam_absensi['cutoff']) ?> WIB.
+                                                Silakan lengkapi absensi di bawah ini supaya jam, foto, dan keterangan Anda tercatat.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <p class="text-xs text-gray-500 mb-3">
+                                Batas absen Hadir: <span class="font-medium text-gray-700"><?= htmlspecialchars($jam_absensi['cutoff']) ?> WIB</span>
+                                (jam <?= htmlspecialchars($jam_absensi['batas']) ?> + toleransi <?= (int)$jam_absensi['toleransi'] ?> menit).
+                                Setelah itu kehadiran dicatat sebagai <span class="font-medium text-orange-600">Terlambat</span>.
+                            </p>
                             <form action="" method="POST" enctype="multipart/form-data" class="space-y-4">
                                 <!-- Add this before the form for camera UI -->
                                 <div id="camera-container" class="hidden mb-4 p-3 lg:p-4 border border-gray-200 rounded-lg bg-gray-50">
